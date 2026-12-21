@@ -23,7 +23,9 @@ You can also run **Settings → Cache & tools → Build shader cache now** befor
 
 ## Choose a frame rate and let generation adjust
 
-With **Recommended**, XeSS can add up to one frame per rendered frame. KXR asks for fewer generated frames when your real FPS goes up and more when it drops. The target starts at **72 FPS**.
+**Recommended** and **High FPS** use fixed **XeSS 2×**. Both variable frame generation settings start **Off**. If you already use an earlier 1.2 build, select the preset again to apply the new defaults.
+
+To use a variable target, choose **Variable framegen FPS target** in Easy settings or F10. KXR asks for fewer generated frames when your real FPS goes up and more when it drops. Here is an example with a **72 FPS** target.
 
 | Real FPS | Extra frames per second needed | Target output |
 |---:|---:|---:|
@@ -40,8 +42,8 @@ This is a target. Real FPS can exceed it. At 2×, dropping below 36 real FPS put
 
 | Preset | Picture | Frame generation |
 |---|---|---|
-| Recommended | FSR Native, full textures, high volumetrics, vignetting off, depth of field off and motion blur off | XeSS 2× · variable 72 FPS target |
-| High FPS | FSR Quality and lighter world detail | XeSS 2× · variable 72 FPS target |
+| Recommended | FSR Native, full textures, high volumetrics, vignetting off, depth of field off and motion blur off | Fixed XeSS 2× |
+| High FPS | FSR Quality and lighter world detail | Fixed XeSS 2× |
 | Console Default | Game defaults with High global illumination | Off |
 | Set settings ingame | Keep current choices and edit them in game | Player controlled |
 

@@ -28,7 +28,7 @@ namespace KestrelLauncher
             new[] { "sharpening", "1" },
             new[] { "frame_generation", "2x" },
             new[] { "frame_generator", "xess" },
-            new[] { "mvfg_target", "72" }, new[] { "mvfg_strength", "0" },
+            new[] { "mvfg_target", "off" }, new[] { "mvfg_strength", "0" },
             new[] { "texture_detail", Opts.InGame },
             new[] { "texture_streaming_quality", "ultra" },
             new[] { "max_tex_upgrades", "5" },

@@ -15,19 +15,27 @@ function Read-TestProfile {
 }
 $s=Read-TestProfile
 foreach($name in 'High FPS','Recommended','High FPS'){
-    $s.Set('mvfg_target','off')
+    # Start with both variable options enabled so the preset must clear them.
+    $s.Set('frame_generator','mvfg')
+    $s.Set('frame_generation','2x')
+    $s.Set('mvfg_target','72')
+    $s.Set('mvfg_strength','1')
+    if($s.Get('mvfg_target') -ne '72' -or $s.Get('mvfg_strength') -ne '1'){throw 'Invalid variable setup'}
     $resolution=$s.Get('resolution')
     if($name -eq 'Recommended'){$s.ApplyRecommended(); $mode='native'}
     else{$s.ApplyHighFps(); $mode='quality'}
     $s=Read-TestProfile
     $vars=$launch.Invoke($null,@($s,$false))
-    if($s.Get('resolution') -ne $resolution -or $s.Get('upscaler_mode') -ne $mode -or $s.Get('mvfg_target') -ne '72'){throw "Settings mismatch for $name"}
-    if($vars['LARP_FRAME_GENERATOR'] -ne 'xess' -or $vars['LARP_FRAME_GENERATION'] -ne '2x' -or $vars['LARP_MVFG_TARGET_FPS'] -ne '72' -or $vars['LARP_MVFG_AUTO_STRENGTH']){throw "Launch mismatch for $name"}
+    if($s.Get('resolution') -ne $resolution -or $s.Get('upscaler_mode') -ne $mode -or $s.Get('mvfg_target') -ne 'off' -or $s.Get('mvfg_strength') -ne '0'){throw "Settings mismatch for $name"}
+    if($vars['LARP_FRAME_GENERATOR'] -ne 'xess' -or $vars['LARP_FRAME_GENERATION'] -ne '2x' -or $vars['LARP_MVFG_TARGET_FPS'] -or $vars['LARP_MVFG_AUTO_STRENGTH']){throw "Launch mismatch for $name"}
     if($vars['LARP_CACHE_DIR'] -ne "$dir\cache"){throw 'Unexpected cache directory'}
     $s.WriteEasyMenu()
     $schema=Get-Content "$dir\data\7952987A\kxr-easy.tsv" -Raw
-    foreach($row in 'frame_generator\t[^\r\n]*\txess','mvfg_target\t[^\r\n]*\t72'){
+    foreach($row in 'frame_generator\t[^\r\n]*\txess','frame_generation\t[^\r\n]*\t2x','mvfg_target\t[^\r\n]*\toff','mvfg_strength\t[^\r\n]*\t0'){
         if([regex]::Matches($schema,"(?m)^row\t$row\r?$").Count -ne 2){throw "Check F10 and F11 for $row"}
     }
-    "PASS $name, FSR $mode, XeSS 2x with a variable 72 FPS target"
+    $s.Set('mvfg_target','72')
+    $vars=$launch.Invoke($null,@($s,$false))
+    if($vars['LARP_MVFG_TARGET_FPS'] -ne '72'){throw "Manual variable target failed for $name"}
+    "PASS $name, FSR $mode, fixed XeSS 2x, optional manual target"
 }

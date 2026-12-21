@@ -450,7 +450,7 @@ namespace KestrelLauncher
             new[] { "hdr_peak", "auto" }, new[] { "upscaler", "fsr" },
             new[] { "upscaler_mode", "native" }, new[] { "sharpening", "1" },
             new[] { "frame_generator", "xess" }, new[] { "frame_generation", "2x" },
-            new[] { "mvfg_target", "72" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", "1.20" },
+            new[] { "mvfg_target", "off" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", "1.20" },
             new[] { "vignette", "off" }, new[] { "depth_of_field", "off" },
             new[] { "texture_detail", "full" }, new[] { "texture_streaming_quality", "ultra" },
             new[] { "aniso_16", "1" }, new[] { "reflection_quality", "low" },

@@ -6,7 +6,7 @@ Save import is optional. Leave time for pipeline preparation on this PC.
 To prepare the local cache separately, use Settings > Cache & tools > Build shader cache now.
 
 F9 cycles performance views. F10 opens Easy settings. F11 opens Advanced settings.
-Recommended targets 72 FPS using XeSS 2x. The target depends on real frame rate.
+Recommended and High FPS use fixed XeSS 2x. Variable frame generation is off by default.
 Turn frame generation off to check for interpolation artifacts.
 
 Choose your cache folder in setup or Settings > Cache & tools. Restore a moved AMD driver cache before uninstalling.
