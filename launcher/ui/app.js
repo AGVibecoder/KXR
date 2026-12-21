@@ -39,6 +39,9 @@ const short = s => String(s).replace(/\s·\s\d+×\d+$/, '');
 if (bridge) bridge.addEventListener('message', e => receive(e.data));
 function receive(m) {
   switch (m.t) {
+    case 'storageInfo': storage = m.d; refreshStorage(); break;
+    case 'storageProgress': $$('.storage-progress').forEach(node => { node.textContent = m.d; }); break;
+    case 'storageBusy': storageBusy = m.d; refreshStorage(); break;
     case 'state': onState(m.d); break;
     case 'reportLog': showReportLog(m.d); break;
     case 'reportOpened': if ($('#reportNote')) closeDialog(); break;
@@ -92,7 +95,7 @@ function go(p, after) {
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.page === p));
   $$('.page').forEach(s => s.classList.toggle('on', s.id === 'page-' + p));
   document.body.classList.toggle('inside', p !== 'play');
-  if (p === 'settings') renderSettings();
+  if (p === 'settings') { renderSettings(); send('storageInfo'); }
   moveInk();
   if (after) requestAnimationFrame(after);
 }
@@ -308,7 +311,50 @@ const menuKey = k => inEasyMenu(k) ? 'F10' : 'F11';
 const handlesMenu = k => S.menuKeys.includes(k);
 const usesF10 = k => val('ui_f10_' + k) === '1';
 const chooseF10 = k => send('set', { k, v: '@f10' });
-function categories() { return S.advanced; }
+let storage = {}, storageBusy = false, moveCache = true;
+function refreshStorage() {
+  $$('.storage-panel').forEach(panel => {
+    const setup = panel.dataset.setup === 'yes';
+    panel.replaceWith(storagePanel(setup));
+  });
+  if (setupOpen && setupStep === 0) $('#setupNext').disabled = storageBusy || !S.game.ok;
+}
+function storagePanel(setup) {
+  const d = storage, locked = storageBusy || S.running || S.building;
+  const panel = el('div', { class: 'storage-panel', 'data-setup': setup ? 'yes' : 'no' });
+  const button = (text, action, disabled = false) => el('button', { class: 'btn', disabled: locked || disabled,
+    onclick: () => send('storageAction', { action, move: moveCache ? '1' : '0' }) }, text);
+  const title = el('h3', null, setup ? 'Shader & cache location' : 'KXR cache');
+  const box = el('div', { class: 'card storage-box' },
+    el('div', { class: 'storage-location' }, el('span', { title: d.path || '' }, d.path || (d.error ? 'Unavailable' : 'Checking location…')),
+      el('div', { class: 'storage-buttons' }, button('Browse…', 'browse'), d.custom && button('Reset location', 'reset'))),
+    el('div', { class: 'storage-size' }, [d.usage && d.usage + ' used', d.free].filter(Boolean).join(' · ')),
+    d.error && el('p', { class: 'storage-error' }, d.error + ' Uncheck Move existing cache to switch without it.'),
+    el('label', { class: 'report-choice' }, el('input', { type: 'checkbox', checked: moveCache, disabled: locked,
+      onchange: e => { moveCache = e.target.checked; refreshStorage(); } }), 'Move existing cache'),
+    !setup && el('p', null, 'Includes shaders, pipelines, streamed data and images. Saves and launcher data stay in place.'),
+    !setup && el('div', { class: 'storage-buttons' }, button('Clear KXR cache…', 'clear', !!d.error || !d.usage),
+      el('button', { class: 'btn', disabled: storageBusy, onclick: () => send('storageInfo') }, 'Refresh')));
+  panel.append(title, box);
+  if (!setup && (d.amdPath || d.amdError)) {
+    panel.append(el('h3', null, 'AMD driver cache · Experimental'),
+      el('div', { class: 'card storage-box' },
+        el('div', { class: 'storage-location' }, d.amdPath || 'Unavailable'),
+        el('div', { class: 'storage-size' }, [d.amdUsage && d.amdUsage + ' used', d.amdFree].filter(Boolean).join(' · ')),
+        el('p', null, 'Shared by all DirectX games on this Windows account. Close GPU apps first. Keep the NTFS drive connected and restore the cache before uninstalling KXR.'),
+        d.amdError ? el('p', { class: 'storage-error' }, d.amdError) :
+        el('div', { class: 'storage-buttons' }, d.amdMoved ? button('Restore AMD location…', 'restore') : button('Move AMD cache…', 'amd'))));
+  }
+  if (locked) panel.prepend(el('p', { class: 'storage-progress' }, storageBusy ? 'Updating cache files… Keep KXR open.' : 'Close the game before changing storage.'));
+  return panel;
+}
+
+
+function categories() {
+  const list = [...S.advanced];
+  list.splice(list.findIndex(c => c.id === 'shaders') + 1, 0, { id: 'storage', t: 'Storage', keys: [] });
+  return list;
+}
 const changed = k => { const o = schema[k]; return o && o.kind !== 'folder' && o.k !== 'game_dir' && String(val(k)) !== String(o.def); };
 
 /* ------------------------------------------------------------ settings page */
@@ -349,14 +395,16 @@ function renderSettings() {
   if (mode === 'easy') {
     list.replaceChildren(easyGrid());
   } else if (query) {
+    const storageMatch = /storage|cache|shader folder|disk space/.test(query);
     const hits = cats.filter(c => c.keys).map(c => ({ c, keys: c.keys.filter(k => match(k)) })).filter(x => x.keys.length);
-    list.replaceChildren(...(hits.length ? hits.map(x => group(x.c.t, x.keys, false)) : [el('div', { class: 'empty' }, 'Nothing matches “' + query + '”.')]));
+    list.replaceChildren(...(storageMatch ? [storagePanel(false)] : []), ...(hits.length || storageMatch ? hits.map(x => group(x.c.t, x.keys, false)) : [el('div', { class: 'empty' }, 'Nothing matches “' + query + '”.')]));
   } else {
     const c = cats.find(c => c.id === advCat) || cats[1];
     const parts = [];
     if (c.groups) parts.push(...c.groups);
     else parts.push({ t: c.t, keys: c.keys });
     list.replaceChildren(...parts.map(p => group(p.t, p.keys, false, c.id === 'engine' ? 'Saved to the game’s settings.ini' : null)));
+    if (c.id === 'storage') list.replaceChildren(storagePanel(false));
     if (c.tools) list.append(el('div', { class: 'group' }, el('h3', null, 'Tools'), el('div', { class: 'card' }, tools())));
     if (c.cache) list.append(el('div', { class: 'group' }, el('h3', null, 'Shader cache'), el('div', { class: 'card' },
       el('div', { class: 'tools' }, el('button', { class: 'btn', onclick: buildCache }, 'Build shader cache now'),
@@ -366,6 +414,9 @@ function renderSettings() {
   const cl = $('#cats');
   cl.replaceChildren(...cats.map(c => {
     if (c.sep) return el('hr');
+    if (c.id === 'storage') return el('button', { class: advCat === 'storage' && !query ? 'on' : '', onclick: () => {
+      advCat = 'storage'; query = ''; $('#search').value = ''; renderSettings(); $('#list').scrollTop = 0; send('storageInfo');
+    } }, 'Storage');
     const n = c.keys.filter(changed).length;
     return el('button', { class: c.id === advCat && !query ? 'on' : '', onclick: () => { advCat = c.id; query = ''; $('#search').value = ''; renderSettings(); $('#list').scrollTop = 0; } },
       c.t, el('span', { class: 'n' + (n ? ' edited' : '') }, n ? n + ' changed' : String(c.keys.length)));
@@ -753,6 +804,7 @@ function setupRow(k) {
 function openSetup(canClose) {
   setupBase = null;
   setupName = '';
+  send('storageInfo');
   setupOpen = true; setupCanClose = canClose; setupStep = 0;
   $('#setup').hidden = false;
   $('#setupClose').hidden = !canClose;
@@ -799,7 +851,8 @@ function renderSetup() {
         el('div', { class: 'check ' + (g.runtime ? 'ok' : 'bad') }, el('i', null, icon(g.runtime ? 'i-check' : 'i-x')), 'KXR runtime', el('small', null, 'bin\\kxr37-n7.exe'))),
       el('p', { class: 'muted' }, 'Already have compatible saves? ', el('button', { class: 'link', onclick: () => send('importSaves') }, 'Import saves from a folder'), '.'));
     next.textContent = 'Continue';
-    next.disabled = !g.ok;
+    body.append(storagePanel(true));
+    next.disabled = !g.ok || storageBusy;
   } else if (setupStep === 1) {
     body.replaceChildren(el('h2', null, 'Presets'),
       el('p', null, 'Pick a preset or continue with your current settings. Your resolution stays the same.'),

@@ -14,7 +14,7 @@ namespace KestrelLauncher
         public const string RuntimeHash = "CF8F374D8A3D36921990E535296C541DE56C2F919849F722ECAAE012ADC36136";
         public const string TitleExe = "game_scarlett_master.exe";
         public const string Repo = "AGVibecoder/KXR";
-        public const string Version = "v4.0";
+        public const string Version = "v1.1";
         public const string AssetName = "KXR-Setup.exe";
     }
     internal enum Kind { Choice, Toggle, Text, Folder }

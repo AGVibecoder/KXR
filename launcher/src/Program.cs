@@ -65,7 +65,7 @@ namespace KestrelLauncher
         }
     }
 
-    internal sealed class MainForm : Form
+    internal sealed partial class MainForm : Form
     {
         private readonly Store _st;
         private CoreWebView2Environment _env;
@@ -83,7 +83,7 @@ namespace KestrelLauncher
         public MainForm(Store st)
         {
             _st = st;
-            Text = "KXR v4.0";
+            Text = "KXR v1.1";
             BackColor = Color.FromArgb(10, 9, 13);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.Sizable;
@@ -245,7 +245,7 @@ namespace KestrelLauncher
             {
                 if (IsDisposed || Disposing) return;
                 if (MessageBox.Show("KXR needs the Microsoft Edge WebView2 Runtime.\n\nOpen the download page?",
-                    "KXR v4.0", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                    "KXR v1.1", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     Shell("https://developer.microsoft.com/microsoft-edge/webview2/");
                 Close();
             }
@@ -259,7 +259,7 @@ namespace KestrelLauncher
                 }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
-                MessageBox.Show("The launcher could not start its window.\n\n" + ex.Message, "KXR v4.0", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("The launcher could not start its window.\n\n" + ex.Message, "KXR v1.1", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 Close();
             }
         }
@@ -367,6 +367,8 @@ namespace KestrelLauncher
                         break;
                     case "presetRename": Report(_st.RenameCustomPreset(Str(m, "name"), Str(m, "next"))); PushState(); break;
                     case "presetDelete": Report(_st.DeleteCustomPreset(Str(m, "name"))); PushState(); break;
+                    case "storageInfo": StorageInfo(); break;
+                    case "storageAction": StorageAction(Str(m, "action"), Str(m, "move") == "1"); break;
                     case "pickGame": PickGame(); break;
                     case "pickFolder": PickFolder(Str(m, "k")); break;
                     case "play": Play(false); break;
@@ -756,6 +758,7 @@ namespace KestrelLauncher
 
         private void Play(bool buildCache)
         {
+            if (_storageBusy) { Send("launch", Phase("failed", "Wait for the cache operation to finish.", null)); return; }
             if (GameRunning()) { Toast(_building ? "The shader cache is still building." : "KXR is already running.", "info"); return; }
             var r = Launch.Start(_st, buildCache);
             if (r.Error != null) { Send("launch", Phase("failed", r.Error, null)); return; }
@@ -1075,6 +1078,7 @@ namespace KestrelLauncher
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (_storageBusy) { e.Cancel = true; Toast("Please wait for the cache operation to finish.", "info"); return; }
             _st.Save();
             base.OnFormClosing(e);
         }

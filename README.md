@@ -39,9 +39,19 @@ This is a target. Real FPS can exceed it. At 2×, dropping below 36 real FPS put
 
 Presets keep your chosen resolution. Save and name your own presets in Easy or Advanced. The 120 Hz game tick, the real FPS cap and the frame generation target are separate controls.
 
+## Choose where the cache goes
+
+In **KXR 1.1**, choose a folder during setup or open **Settings → Advanced → Storage**. You can see cache usage and free space there. KXR uses the installation folder by default. Choose **Browse** to put shaders, pipelines, streamed data and images in a dedicated **KXR Cache** folder on a local drive.
+
+- **Move existing cache** starts on. KXR copies and checks files before removing verified originals. Turn it off to switch locations and keep the old files.
+- **Reset location** returns to the installation folder. If a custom drive is unavailable, uncheck **Move existing cache** before resetting.
+- **Clear KXR cache** removes the four cache categories. The next launch rebuilds them. Save files and launcher preferences stay in place.
+
+**AMD driver cache is separate.** For a KXR-only change, leave the AMD option alone. The optional experimental move redirects the AMD DxcCache folder for **all games using it on your Windows account** via an NTFS junction. Close games and GPU applications first. Use a permanent local NTFS drive, keep it connected and choose **Restore AMD location** before uninstalling KXR or removing the drive. The move and restore were tested on a simulated cache. Live driver behavior still needs validation.
+
 ## Get started
 
-1. Download **KXR-Setup.exe** from [Releases](https://github.com/AGVibecoder/KXR/releases) and install it in a writable folder.
+1. Download **KXR-1.1-Setup.exe** from the [1.1 prerelease](https://github.com/AGVibecoder/KXR/releases/tag/v1.1) and install it in a writable folder.
 2. Open **KXR** and select your compatible game build folder. KXR checks the required files. Import saves only if you want to.
 3. Choose a preset, confirm your resolution and press **Play**. Give the first pipeline build time to finish.
 
@@ -72,7 +82,7 @@ An earlier N7 development build ran a seven-zone route at native 1440p with fram
 | Frame generation | [Variable target](runtime/crates/larp-gpu/src/mvfg_target.rs) · [XeSS](runtime/crates/larp-gpu/src/xefg.rs) · [MVFG](runtime/crates/larp-gpu/src/mvfg.rs) · [FSR](runtime/crates/larp-gpu/src/fsrfg.rs) |
 | Build and test | [Windows build guide](BUILD.md) · [Installer](installer/KXR.iss) · [Preset checks](tests/presets.ps1) |
 
-The launcher and runtime can be compiled without a prior KXR installation. A playable package also needs third-party binaries. The [component manifest](components.sha256) lists the exact files and checksums for v4.0.
+The launcher and runtime can be compiled without a prior KXR installation. A playable package also needs third-party binaries. The [component manifest](components.sha256) lists the exact files and checksums for v1.1.
 
 ## Feedback and credits
 

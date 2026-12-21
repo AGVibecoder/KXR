@@ -55,9 +55,8 @@ namespace KestrelLauncher
                 if (key == "KXR_NORMAL_WORKERS" || key.StartsWith("LARP_", StringComparison.Ordinal))
                     env[key] = line.Substring(at + 1);
             }
-            string cache = Path.Combine(st.AppDir, "cache");
-            env["LARP_CACHE_DIR"] = cache;
-            env["LARP_BUILD_NAME"] = "KXR v4.0";
+            string cache = CacheStorage.Current(st.AppDir);
+            env["LARP_BUILD_NAME"] = "KXR v1.1";
             env["LARP_SHADER_REPLACE"] = Path.Combine(st.BinDir, "shader-replace");
             env["LARP_DEFER_LISTS"] = "auto";
             env["KXR37_BUFFER_SUBMIT"] = "1";
@@ -159,6 +158,8 @@ namespace KestrelLauncher
             env.Remove("LARP_PRELOAD");
             if (preloadOnly) env["LARP_PRELOAD"] = "1";
             if (preloadOnly) env["LARP_LOG"] = "info";
+            env["LARP_CACHE_DIR"] = cache;
+            env["LARP_PIPELINE_CACHE_DIR"] = Path.Combine(cache, "pipelines");
             return env;
         }
 
@@ -195,6 +196,7 @@ namespace KestrelLauncher
             try
             {
                 VerifyRuntime(st.RuntimeExe);
+                CacheStorage.Prepare(st.AppDir);
                 if (!preloadOnly) {
                     st.ReadF10();
                     st.SyncGameGraphics();

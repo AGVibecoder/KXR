@@ -457,3 +457,17 @@ body:has(#setup:not([hidden])) #nav, body:has(#setup:not([hidden])) #updateChip 
 .report-choice input { accent-color: #ff685b; width: 16px; height: 16px; }
 #reportExcerpt { font: 12px/1.4 Consolas, monospace; min-height: 105px; }
 #saveReportLog { margin-top: 6px; }
+
+/* Storage stays in the launcher. Never add these paths to an in-game preset. */
+.storage-panel { margin-bottom: 20px; }
+.storage-panel h3 { margin: 20px 0 9px; color: var(--muted); font: 600 12px var(--body); text-transform: uppercase; letter-spacing: .13em; }
+.storage-panel h3:first-child { margin-top: 0; }
+.storage-box { padding: 14px 16px; }
+.storage-box p, .storage-size { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 6px 0; }
+.storage-location, .storage-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.storage-location { justify-content: space-between; font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+.storage-location > span { flex: 1 1 180px; }
+.storage-box > .storage-buttons { margin-top: 14px; }
+.storage-box .report-choice { font-size: 13px; margin-bottom: 6px; }
+.storage-box .storage-error, .storage-progress { color: var(--ember); }
+.setup-body .storage-panel h3 { color: var(--ember); }

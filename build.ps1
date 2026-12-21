@@ -72,7 +72,7 @@ if($cert.Status -ne 'Valid' -or $cert.SignerCertificate.Subject -notmatch 'CN=Mi
 [void][IO.Directory]::CreateDirectory((Join-Path $root 'dist'))
 & $Compiler /Q 'installer/KXR.iss'
 if($LASTEXITCODE){throw 'Installer build failed'}
-'KXR 4.0 built'
+'KXR 1.1 built'
 } finally {
     $env:CARGO_TARGET_DIR=$originalTarget
     $env:CARGO_ENCODED_RUSTFLAGS=$originalFlags
