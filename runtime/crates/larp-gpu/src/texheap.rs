@@ -45,6 +45,7 @@ use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLA
 use windows::core::{HRESULT, Interface};
 
 unsafe extern "C" {
+    fn larp_d3d12ma_info_cache(on: i32);
     fn larp_d3d12ma_create(device: *mut c_void, adapter: *mut c_void, block: u64, heaps: *mut *mut c_void) -> HRESULT;
     fn larp_d3d12ma_texture(
         heaps: *mut c_void,
@@ -73,38 +74,70 @@ unsafe impl Send for Allocator {}
 // SAFETY: as above.
 unsafe impl Sync for Allocator {}
 
-static ALLOCATOR: OnceLock<Option<Allocator>> = OnceLock::new();
+static ALLOCATOR: OnceLock<Allocator> = OnceLock::new();
+
+/// When the last make of [`ALLOCATOR`] failed, and how many have failed in a
+/// row: makes are serialized here, and a failed one is tried again after
+/// [`MAKE_REST`] instead of leaving the run without placed textures
+/// (upstream #4950; dev used to keep the failure for the whole run).
+static MAKING: std::sync::Mutex<Option<(std::time::Instant, u32)>> = std::sync::Mutex::new(None);
+const MAKE_REST: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Whether a make may run now, after `failed` (the last failure, if any).
+fn may_make(failed: Option<std::time::Instant>, now: std::time::Instant) -> bool {
+    failed.is_none_or(|at| now.saturating_duration_since(at) >= MAKE_REST)
+}
 
 fn allocator(host: &crate::host::Host) -> Option<&'static Allocator> {
-    ALLOCATOR
-        .get_or_init(|| {
-            // SAFETY: plain queries and object creation; the allocator
-            // holds the device and the adapter it is given.
-            let made = unsafe {
-                (|| -> windows::core::Result<Allocator> {
-                    let adapter: IDXGIAdapter = CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))?
-                        .EnumAdapterByLuid(host.device.GetAdapterLuid())?;
-                    let mut allocator = std::ptr::null_mut();
-                    larp_d3d12ma_create(host.device.as_raw(), adapter.as_raw(), BLOCK, &mut allocator).ok()?;
-                    Ok(Allocator(allocator))
-                })()
-            };
-            match made {
-                Ok(allocator) => {
-                    tracing::info!(
-                        "placed textures: host textures cut from D3D12 Memory Allocator's heaps of {} MB in the \
-                         layer's pools, a heap made while the card's budget allows",
-                        BLOCK >> 20
-                    );
-                    Some(allocator)
-                }
-                Err(e) => {
-                    tracing::error!(error = %e, "placed textures: no allocator for their host textures: none is made");
-                    None
-                }
+    if let Some(made) = ALLOCATOR.get() {
+        return Some(made);
+    }
+    let mut making = MAKING.lock().unwrap_or_else(|e| e.into_inner());
+    // (another thread made it while this one waited)
+    if let Some(made) = ALLOCATOR.get() {
+        return Some(made);
+    }
+    if making.is_some() && !crate::texevents::retry_allocator_startup() { return None; }
+    if !may_make(making.map(|(at, _)| at), std::time::Instant::now()) {
+        return None;
+    }
+    let block = BLOCK;
+    // SAFETY: plain queries and object creation; the allocator
+    // holds the device and the adapter it is given.
+    let made = unsafe {
+        (|| -> windows::core::Result<Allocator> {
+            let adapter: IDXGIAdapter = CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))?
+                .EnumAdapterByLuid(host.device.GetAdapterLuid())?;
+            let mut allocator = std::ptr::null_mut();
+            let cache = std::env::var("LARP_TEXTURE_ALLOC_INFO_CACHE").is_ok_and(|v| v.trim() == "1");
+            larp_d3d12ma_info_cache(i32::from(cache));
+            if cache { tracing::info!("placed textures: allocation info cache enabled"); }
+            larp_d3d12ma_create(host.device.as_raw(), adapter.as_raw(), block, &mut allocator).ok()?;
+            Ok(Allocator(allocator))
+        })()
+    };
+    match made {
+        Ok(allocator) => {
+            tracing::info!("placed textures: host textures cut from D3D12 Memory Allocator heaps of {} MB", BLOCK >> 20);
+            *making = None;
+            Some(ALLOCATOR.get_or_init(|| allocator))
+        }
+        Err(e) => {
+            let run = making.map_or(1, |(_, n)| n.saturating_add(1));
+            *making = Some((std::time::Instant::now(), run));
+            if run == 1 {
+                tracing::error!(error = %e, "placed textures: allocator startup failed");
+            } else {
+                tracing::debug!(error = %e, run, "placed textures: the allocator's make failed again");
             }
-        })
-        .as_ref()
+            None
+        }
+    }
+}
+
+/// Whether placed textures can reach the allocator. Once ready, it stays ready.
+pub(crate) fn prepare(host: &crate::host::Host) -> bool {
+    allocator(host).is_some()
 }
 
 /// A host texture of `desc` (the host's layout) in `state`, placed in a
@@ -169,7 +202,7 @@ pub(crate) fn texture(
 /// textures go lowers the second figure and, as a rule, not the card's
 /// memory in use.
 pub(crate) fn bytes() -> Option<[u64; 2]> {
-    let allocator = ALLOCATOR.get()?.as_ref()?;
+    let allocator = ALLOCATOR.get()?;
     let (mut heaps, mut taken) = (0u64, 0u64);
     // SAFETY: the allocator is live for the run; the out pointers are ours.
     unsafe { larp_d3d12ma_bytes(allocator.0, &mut heaps, &mut taken) };
@@ -180,7 +213,7 @@ pub(crate) fn bytes() -> Option<[u64; 2]> {
 /// allocator's heaps (the rest are heaps of one texture); `None` before
 /// the first texture. A pass over the heaps: for a line, not a frame.
 pub(crate) fn blocks() -> Option<[u64; 3]> {
-    let allocator = ALLOCATOR.get()?.as_ref()?;
+    let allocator = ALLOCATOR.get()?;
     let (mut count, mut pooled, mut all, mut taken) = (0u64, 0u64, 0u64, 0u64);
     // SAFETY: the allocator is live for the run; the out pointers are ours.
     unsafe {
@@ -188,4 +221,16 @@ pub(crate) fn blocks() -> Option<[u64; 3]> {
         larp_d3d12ma_bytes(allocator.0, &mut all, &mut taken);
     }
     Some([count, pooled, all])
+}
+
+#[cfg(test)]
+mod startup_tests {
+    use super::*;
+    #[test]
+    fn transient_allocator_failure_allows_a_later_attempt() {
+        let t = std::time::Instant::now();
+        assert!(may_make(None, t));
+        assert!(!may_make(Some(t), t + MAKE_REST / 2));
+        assert!(may_make(Some(t), t + MAKE_REST));
+    }
 }

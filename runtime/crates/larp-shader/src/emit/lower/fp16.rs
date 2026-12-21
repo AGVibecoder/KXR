@@ -78,7 +78,8 @@ impl Lower<'_> {
     pub(super) fn half_max_min(&mut self, max: bool, a: V, b: V) -> V {
         let c = self.cur;
         let r = self.binary_f16(if max { 35 } else { 36 }, a, b);
-        if self.s.m.half_nonzero_k(a) || self.s.m.half_nonzero_k(b) {
+        if (super::super::kxr_clamps() && super::host_rdna() & super::super::rdna::MAX_MIN != 0)
+            || self.s.m.half_nonzero_k(a) || self.s.m.half_nonzero_k(b) {
             return r;
         }
         let i16t = self.s.m.int(16);

@@ -1459,6 +1459,12 @@ mod host {
             dongle,
             bluetooth,
         } = link;
+        use super::super::touchpad;
+        let mode = if std::env::var_os("LARP_DS_TOUCHPAD").is_some() {
+            touchpad::mode()
+        } else { touchpad::TouchpadMode::Off };
+        let mut gestures = touchpad::TouchpadTracker::new();
+        let mut pulse: Option<(u32, std::time::Instant)> = None;
         // Sets the state, and tells the motor speeds the title wants.
         let set = |state: Option<PadState>| {
             lock().iter_mut().find(|pad| pad.id == id).map(|pad| {
@@ -1593,9 +1599,25 @@ mod host {
             let report = &reports.input[..got as usize];
             // The adapter without a pad: nothing held, and no pad listed.
             let state = if dongle && dongle_empty(report) {
+                gestures.reset();
+                pulse = None;
                 Some(None)
             } else {
-                parse(kind, report, bluetooth).map(Some)
+                parse(kind, report, bluetooth).map(|mut state| {
+                    if mode != touchpad::TouchpadMode::Off {
+                        let packets = touchpad::parse_report(kind, report, bluetooth);
+                        let (create, click) = super::raw_clicks(kind, report, bluetooth);
+                        let now = std::time::Instant::now();
+                        let out = gestures.update(mode, &packets, click, crate::mapmouse::is_map_active(), crate::settings::is_open(), now);
+                        if out.click_as_menu { super::apply_split_click(&mut state, create); }
+                        if out.map_pan != [0.0, 0.0] { crate::mapmouse::on_touchpad_drag(out.map_pan[0], out.map_pan[1]); }
+                        if out.map_zoom != 0 { crate::mapmouse::on_touchpad_zoom(out.map_zoom); }
+                        if out.clear_pulse { pulse = None; }
+                        if out.pulse_buttons != 0 { pulse = Some((out.pulse_buttons, now + touchpad::PULSE_DURATION)); }
+                        if let Some((buttons, until)) = pulse && now < until { state.buttons |= buttons; }
+                    }
+                    Some(state)
+                })
             };
             if let Some(state) = state
                 && let Some(asked) = set(state)
@@ -2430,4 +2452,39 @@ mod tests {
             std::thread::sleep(Duration::from_millis(8));
         }
     }
+}
+
+#[cfg(any(windows, test))]
+fn report_offsets(pad: Sony, report_id: u8, bluetooth: bool) -> Option<(usize, usize, usize)> {
+    match (pad, report_id, bluetooth) {
+        (Sony::DualSense, 0x01, false) => Some((1, 5, 8)),
+        (Sony::DualSense, 0x31, true) => Some((2, 6, 9)),
+        (Sony::DualSense, 0x01, true) => Some((1, 8, 5)),
+        (Sony::DualShock4, 0x01, _) => Some((1, 8, 5)),
+        (Sony::DualShock4, 0x11, _) => Some((3, 10, 7)),
+        _ => None,
+    }
+}
+
+#[cfg(any(windows, test))]
+fn raw_clicks(pad: Sony, report: &[u8], bluetooth: bool) -> (bool, bool) {
+    let Some(&report_id) = report.first() else {
+        return (false, false);
+    };
+    let Some((_, _, buttons)) = report_offsets(pad, report_id, bluetooth) else {
+        return (false, false);
+    };
+    if report.len() < buttons + 3 {
+        return (false, false);
+    }
+    let bytes = &report[buttons..buttons + 3];
+    (bytes[1] & 0x10 != 0, bytes[2] & 0x02 != 0)
+}
+
+#[cfg(any(windows, test))]
+fn apply_split_click(state: &mut PadState, create_held: bool) {
+    if !create_held {
+        state.buttons &= !VIEW;
+    }
+    state.buttons |= MENU;
 }

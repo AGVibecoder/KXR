@@ -13,7 +13,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace KestrelLauncher
 {
-    // One installation owns a private cache. Saves and WebView2 never move with it.
+    // One installation owns a private cache. Saves and launcher settings never move with it.
     internal static class CacheStorage
     {
         internal static readonly string[] Parts = { "shaders", "pipelines", "dstorage", "images" };

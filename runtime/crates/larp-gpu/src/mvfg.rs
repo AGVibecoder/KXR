@@ -36,10 +36,11 @@ pub(crate) const MOST: u32 = 5;
 /// Pyramid levels below the render size (7 textures in all).
 const LEVELS: usize = 6;
 
-/// Descriptors in one generated frame's table: t0-t5, then u0 (dilated motion), u1 (keys), u2-u8 (the levels),
+/// Descriptors in one generated frame's table: t0-t6 (including the vehicle field), then u0 (dilated motion), u1 (keys), u2-u8 (the levels),
 /// u9 (the output).
-const TABLE: u32 = 16;
-const SRVS: u32 = 6;
+const SRVS: u32 = 7;
+const TABLE: u32 = SRVS + 10;
+const OUTPUT: u32 = SRVS + 9;
 
 /// Tables in our heap, used as a ring: each lasts until its list has run.
 const TABLES: u32 = 96;
@@ -62,6 +63,8 @@ const PASSES: usize = 8;
 const F_DEPTH_INVERTED: u32 = 1;
 const F_HDR: u32 = 2;
 const F_SHOW_B: u32 = 4;
+const F_VEHICLE: u32 = 1024;
+const F_FADE: u32 = 2048;
 
 /// The rules turned off for comparing, as the shader's flag bits: `LARP_MVFG_OFF`, names separated by commas
 /// (nogap, noedge, noshade, nocore, noboth, nofringe, nolight), and `mvflip` for vectors that point the other way.
@@ -104,12 +107,14 @@ struct Constants {
     flags: u32,
     near: f32,
     far: f32,
-    pad: u32,
+    zoom: f32,
 }
 const _: () = assert!(size_of::<Constants>() == CONSTANTS as usize * 4);
 
 /// What one generation is given.
 pub(crate) struct Frame<'a> {
+    /// Previous/current vehicle marks, shadow zone and the FOV ratio of the two pictures.
+    pub vehicle: Option<(&'a ID3D12Resource, f32)>,
     /// Our copies of the frame's depth and motion vectors, in the state of a shader's read outside the pixel stage.
     pub depth: &'a ID3D12Resource,
     pub vectors: &'a ID3D12Resource,
@@ -445,6 +450,12 @@ impl Context {
         // Never mix a frame containing the HUD with one captured without it.
         let show_b = !history.valid || f.reset || history.hudless != bare.is_some();
         let mut flags = switches();
+        if f.vehicle.is_some() {
+            flags |= F_VEHICLE;
+        }
+        if crate::fgcar::edge_on() {
+            flags |= F_FADE;
+        }
         if f.depth_inverted {
             flags |= F_DEPTH_INVERTED;
         }
@@ -467,7 +478,7 @@ impl Context {
             flags,
             near: f.planes[0],
             far: f.planes[1],
-            pad: 0,
+            zoom: f.vehicle.map_or(1.0, |(_, zoom)| zoom),
         };
 
         // The tables: one per generated frame, alike but for the output.
@@ -507,7 +518,10 @@ impl Context {
             srv(f.vectors, format_of(f.vectors), cpu(3));
             srv(&depth_a, format_of(&depth_a), cpu(4));
             srv(&vectors_a, format_of(&vectors_a), cpu(5));
-            uav_tex(&self.dilated, DXGI_FORMAT_R16G16B16A16_FLOAT, cpu(6));
+            // Bind a live float SRV even on the fallback path. F_VEHICLE gates all reads.
+            let field = f.vehicle.map_or(f.vectors, |(field, _)| field);
+            srv(field, format_of(field), cpu(6));
+            uav_tex(&self.dilated, DXGI_FORMAT_R16G16B16A16_FLOAT, cpu(SRVS));
             let keys = D3D12_UNORDERED_ACCESS_VIEW_DESC {
                 Format: DXGI_FORMAT_R32_UINT,
                 ViewDimension: D3D12_UAV_DIMENSION_BUFFER,
@@ -520,11 +534,11 @@ impl Context {
                 },
             };
             // SAFETY: a live buffer and a slot of our heap.
-            unsafe { device.CreateUnorderedAccessView(&self.keys, None::<&ID3D12Resource>, Some(&keys), cpu(7)) };
+            unsafe { device.CreateUnorderedAccessView(&self.keys, None::<&ID3D12Resource>, Some(&keys), cpu(SRVS + 1)) };
             for (l, level) in self.levels.iter().enumerate() {
-                uav_tex(level, DXGI_FORMAT_R16G16B16A16_FLOAT, cpu(8 + l as u32));
+                uav_tex(level, DXGI_FORMAT_R16G16B16A16_FLOAT, cpu(SRVS + 2 + l as u32));
             }
-            uav_tex(&f.outputs[k], write_format(f.format), cpu(15));
+            uav_tex(&f.outputs[k], write_format(f.format), cpu(OUTPUT));
             tables.push(D3D12_GPU_DESCRIPTOR_HANDLE { ptr: shared.gpu + u64::from(slot * shared.step) });
         }
 
@@ -571,6 +585,13 @@ impl Context {
                     c.level = 0;
                 }
                 dispatch(RESOLVE, table, &c, f.size);
+                if k == 0 && !show_b && f.vehicle.is_some() {
+                    static FIRST: std::sync::Once = std::sync::Once::new();
+                    FIRST.call_once(|| tracing::info!(
+                        shadow = crate::fgcar::shadow_on(), edge = flags & F_FADE != 0,
+                        "MVFG: vehicle mask bound for resolve"
+                    ));
+                }
             }
             // This frame becomes the frame before.
             let copy = |from: &ID3D12Resource, to: &ID3D12Resource| {
@@ -699,7 +720,7 @@ fn finish(
                 mv.Format = read_format(vectors.GetDesc().Format);
                 device.CreateShaderResourceView(vectors, Some(&mv), cpu(3));
             }
-            device.CreateUnorderedAccessView(output, None::<&ID3D12Resource>, Some(&uav), cpu(15));
+            device.CreateUnorderedAccessView(output, None::<&ID3D12Resource>, Some(&uav), cpu(OUTPUT));
         }
         tables.push(D3D12_GPU_DESCRIPTOR_HANDLE { ptr: shared.gpu + u64::from(slot * shared.step) });
     }

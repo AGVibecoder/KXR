@@ -28,6 +28,7 @@ use crate::hostmem::Pool;
 use crate::pipeline::{WindowsIdentity, set_windows_identity};
 
 pub(crate) mod sendprep;
+mod local_shadow;
 mod upload_pool;
 
 /// Resource states without the console's own bits (compression hints from
@@ -2418,6 +2419,7 @@ const HELD_LATELY: usize = 8;
 /// A host command list, recorded from allocators of the threads that open
 /// it (`crate::allocators`).
 pub(crate) struct HostList {
+    pub(crate) local_shadow: local_shadow::OnList,
     pub(crate) capture_draws: std::sync::atomic::AtomicU64,
     pub(crate) list: ID3D12GraphicsCommandList,
     /// The same list as `ID3D12GraphicsCommandList7`, for its `Barrier`
@@ -2517,6 +2519,7 @@ pub(crate) struct HostList {
     /// [`Repeat`] bits; set when a submission takes it ([`HostList::mark`]).
     repeat: std::sync::atomic::AtomicU8,
     /// The hudless copy this list recorded (`crate::hudless`), taken at its submission.
+    reactive_copy: std::sync::atomic::AtomicU64,
     hudless: std::sync::atomic::AtomicU64,
     /// With [`fill_late`]: fills of this submission done on the card, in its
     /// prelude: the scratch chunk and the offset in it, the host copy and
@@ -6975,6 +6978,7 @@ impl Host {
             let list7 = list.cast::<ID3D12GraphicsCommandList7>()?;
             let notes = notes_of(&list);
             Ok(HostList {
+                local_shadow: Default::default(),
                 capture_draws: Default::default(),
                 list,
                 list7,
@@ -7002,6 +7006,7 @@ impl Host {
                 card_constants: Mutex::default(),
                 card_reads: Mutex::default(),
                 repeat: std::sync::atomic::AtomicU8::new(0),
+                reactive_copy: Default::default(),
                 hudless: std::sync::atomic::AtomicU64::new(0),
                 card_fills: Mutex::default(),
                 card_declared: Mutex::default(),
@@ -7667,7 +7672,7 @@ impl Host {
         // earlier object upload across intervening copy/queue work.
         let mut mip = None;
         self.mips_send(number, &mut mip);
-        if let Some(drained) = crate::texevents::take() {
+        if let Some(drained) = crate::texevents::take(number) {
             self.texture_drain(number, drained, &mut mip);
         }
         if mip.is_some() {
@@ -10353,6 +10358,9 @@ impl Host {
                 crate::allocators::skipped_untouched();
                 crate::cardzones::discard(list);
                 crate::hudless::submitted(list.take_hudless());
+                if crate::fsr_reactive::enabled() {
+                    crate::fsr_reactive::submitted(list.take_reactive_copy());
+                }
             } else {
                 // Its title barriers run, in this order: the layouts they
                 // leave are the textures' from here.
@@ -10361,6 +10369,9 @@ impl Host {
                 // Frame generation's colour without the interface: a copy this list recorded
                 // before the title's interface composite is the frame's (`crate::hudless`).
                 crate::hudless::submitted(list.take_hudless());
+                if crate::fsr_reactive::enabled() {
+                    crate::fsr_reactive::submitted(list.take_reactive_copy());
+                }
             }
             // A list that ends at a bottom-of-pipe value write a queue may
             // wait for ends a group: the fence is signalled behind it, and
@@ -11186,6 +11197,7 @@ impl HostList {
     /// submission finished (a host list is submitted again only after
     /// that), and with the list closed.
     pub(crate) fn reset(&self) {
+        self.local_shadow.reset();
         #[cfg(feature = "diagnostics")]
         let started = std::time::Instant::now();
         self._alive.used();
@@ -11273,6 +11285,7 @@ impl HostList {
         self.pipelines.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.card_reads.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.repeat.store(0, Ordering::Relaxed);
+        self.reactive_copy.store(0, Ordering::Relaxed);
         self.hudless.store(0, Ordering::Relaxed);
         if let Some(c) = self.card_constants.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             // Every submission of the list has run: the buffer is free, and
@@ -12598,6 +12611,7 @@ impl HostList {
             deferred.fed_reads.check();
             had_work
         };
+        self.local_shadow.submitted();
         // Diagnostics: the pass recorder's executions on the list get their
         // submission (`crate::passrec`).
         #[cfg(feature = "diagnostics")]
@@ -14215,6 +14229,7 @@ impl Meter {
                 tracing::info!("{}", card_memory_line(groups));
             }
             crate::reflex::line();
+            crate::list::record_priority_line();
             crate::cardzones::report();
             crate::shadow::memory_line();
             if let Some(report) = ON_EVERY_REPORT.get() {
@@ -16656,5 +16671,21 @@ impl Deferred {
         {
             self.kept.push(object);
         }
+    }
+}
+
+impl HostList {
+    pub(crate) fn mark_reactive_copy(&self, id: u64) {
+        self.reactive_copy.store(id, Ordering::Relaxed);
+    }
+
+    /// The pre-alpha colour copy this list recorded, if any.
+    pub(crate) fn reactive_copy(&self) -> u64 {
+        self.reactive_copy.load(Ordering::Relaxed)
+    }
+
+    /// As [`HostList::reactive_copy`], taken.
+    pub(crate) fn take_reactive_copy(&self) -> u64 {
+        self.reactive_copy.swap(0, Ordering::Relaxed)
     }
 }

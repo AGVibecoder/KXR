@@ -14,7 +14,7 @@ namespace KestrelLauncher
         public const string RuntimeHash = "CF8F374D8A3D36921990E535296C541DE56C2F919849F722ECAAE012ADC36136";
         public const string TitleExe = "game_scarlett_master.exe";
         public const string Repo = "AGVibecoder/KXR";
-        public const string Version = "v1.1";
+        public const string Version = "v1.2";
         public const string AssetName = "KXR-Setup.exe";
     }
     internal enum Kind { Choice, Toggle, Text, Folder }
@@ -176,6 +176,19 @@ namespace KestrelLauncher
             Add("aniso_16", "Anisotropic filtering", Kind.Choice, "0",
                 "Game default keeps each sampler’s own level. A fixed level replaces it on eligible textures after restarting. Look at roads and floors in the distance.",
                 C("Game default", "0"), C("2×", "2"), C("4×", "4"), C("8×", "8"), C("16×", "1"));
+            Add("tree_mesh_range", "Tree mesh distance", Kind.Choice, "1",
+                "Keep detailed trees farther away. Higher levels use more GPU time and memory. Restart required.",
+                C("Game default", "1"), C("1.5×", "1.5"), C("2×", "2"), C("3×", "3"), C("5×", "5"), C("10×", "10"));
+            Add("sun_atlas", "Sun shadow atlas", Kind.Choice, "off",
+                "Sharper distant shadows use about 216 MB more video memory. Restart required.",
+                C("Game default", "off"), C("4096 px", "high"));
+            Add("base_quality_profile", "Base graphics profile", Kind.Choice, "default",
+                "Chooses the game's starting graphics profile. Your individual settings still apply. Restart required.",
+                C("Game default", "default"), C("Series X", "sx"), C("Series S", "ss"), C("PS5", "ps5"), C("PS5 Pro", "ps5pro"));
+            Toggle("phone_exposure", "Steady phone exposure", false, "Keep scene brightness stable when opening and closing the phone. Restart required.");
+            Add("ds_touchpad", "PlayStation touchpad", Kind.Choice, "off",
+                "Use the controller's native input for map pan and pinch zoom. Full adds directional swipes. Split also maps a right-side click to Menu. Restart required.",
+                C("Off", "off"), C("Map only", "map"), C("Full", "on"), C("Split click", "split"));
             Toggle("hair_shadows", "Hair in sun shadows", false, "Include hair in tiled sun shadows on game version 1.0.2.1.");
             Add("directional_shadow_quality", "Sun shadow quality", Kind.Choice, InGame, "Controls ordinary sun shadows independently of ray-traced sun shadows.",
                 G(), C("Low","low"), C("Medium","medium"), C("High","high"), C("Ultra","ultra"));
@@ -198,14 +211,14 @@ namespace KestrelLauncher
             Add("low_latency", "Low latency (Anti-Lag 2)", Kind.Choice, InGame,
                 "Cross-vendor predictive frame pacing (AMD Anti-Lag 2 control law) for AMD, Intel, and NVIDIA GPUs. Anti-Lag cuts render queue lag while preserving FPS; GPU Wait gives lowest latency (saved to settings.ini).",
                 G(), C("Off", "off"), C("Anti-Lag 2", "anti_lag"), C("GPU Wait", "gpu_wait"));
-            Add("vignette", "Vignette & colour gradient", Kind.Choice, InGame,
-                "Removes the dark screen-edge vignette and colour gradient overlay live (build 1.0.2.1; saved to settings.ini).",
+            Add("vignette", "Vignetting", Kind.Choice, InGame,
+                "Darkens the edges of the picture. Off removes the final vignette. Changes apply on the next launch.",
                 G(), C("On", "on"), C("Off", "off"));
             Add("heat_haze", "Heat haze", Kind.Choice, InGame,
                 "Atmospheric hot-air distortion pass. Off skips the full-screen HeatHaze GPU pass live (build 1.0.2.1; saved to settings.ini).",
                 G(), C("On", "on"), C("Off", "off"));
             Add("depth_of_field", "Depth of field", Kind.Choice, InGame,
-                "Camera focus blur pass. Off skips the Depth-of-Field GPU pass on next launch (build 1.0.2.1; saved to settings.ini).",
+                "Blurs objects outside the camera focus distance. Off keeps more of the scene in focus. Changes apply on the next launch.",
                 G(), C("On", "on"), C("Off", "off"));
 
             // Ray tracing & volumetrics

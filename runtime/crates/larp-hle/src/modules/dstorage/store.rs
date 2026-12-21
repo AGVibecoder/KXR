@@ -219,6 +219,9 @@ pub(crate) fn open(dir: PathBuf) {
 fn identity() -> [u8; 32] {
     let mut hash = blake3::Hasher::new();
     hash.update(&FORMAT.to_le_bytes());
+    if larp_formats::bcpack::fast_bcpack_on() {
+        hash.update(larp_formats::bcpack::FAST_BCPACK_VERSION.as_bytes());
+    }
     for part in larp_formats::bcpack::IDENTITY {
         hash.update(&(part.len() as u64).to_le_bytes());
         hash.update(part);

@@ -5,13 +5,19 @@
 
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
+## Download 1.2
+
+[Windows installer · 118 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.2/KXR-1.2-Setup.exe) &nbsp; · &nbsp; [Portable ZIP · 217 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.2/KXR-1.2-Portable.zip)
+
+Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
+
 ## Prepare more of the world before you drive
 
 The first time a game needs a particular combination of shaders and render settings, the graphics driver may need time to build a pipeline. If that happens halfway through a turn, you feel the wait.
 
 KXR scans your local game files, remembers pipeline descriptions from earlier sessions and uses over **10,000 recorded rules** to anticipate related variants. It checks each rule against the shaders and render state before queuing the work. **Compile all** is on by default.
 
-You can also run **Advanced → Shaders → Build shader cache now** before you play. The preparation run exits when it finishes. KXR builds the cache on your PC, using your GPU and driver. New areas can still introduce unseen pipelines, and driver updates can require another build.
+You can also run **Settings → Cache & tools → Build shader cache now** before you play. The preparation run exits when it finishes. KXR builds the cache on your PC, using your GPU and driver. New areas can still introduce unseen pipelines, and driver updates can require another build.
 
 ## Choose a frame rate and let generation adjust
 
@@ -32,7 +38,7 @@ This is a target. Real FPS can exceed it. At 2×, dropping below 36 real FPS put
 
 | Preset | Picture | Frame generation |
 |---|---|---|
-| Recommended | FSR Native, full textures, high volumetrics | XeSS 2× · variable 72 FPS target |
+| Recommended | FSR Native, full textures, high volumetrics, vignetting off, depth of field off and motion blur off | XeSS 2× · variable 72 FPS target |
 | High FPS | FSR Quality and lighter world detail | XeSS 2× · variable 72 FPS target |
 | Console Default | Game defaults with High global illumination | Off |
 | Set settings ingame | Keep current choices and edit them in game | Player controlled |
@@ -41,7 +47,7 @@ Presets keep your chosen resolution. Save and name your own presets in Easy or A
 
 ## Choose where the cache goes
 
-In **KXR 1.1**, choose a folder during setup or open **Settings → Advanced → Storage**. You can see cache usage and free space there. KXR uses the installation folder by default. Choose **Browse** to put shaders, pipelines, streamed data and images in a dedicated **KXR Cache** folder on a local drive.
+In **KXR 1.2**, choose a folder during setup or open **Settings → Cache & tools**. You can see cache usage and free space there. KXR uses the installation folder by default. Choose **Browse** to put shaders, pipelines, streamed data and images in a dedicated **KXR Cache** folder on a local drive.
 
 - **Move existing cache** starts on. KXR copies and checks files before removing verified originals. Turn it off to switch locations and keep the old files.
 - **Reset location** returns to the installation folder. If a custom drive is unavailable, uncheck **Move existing cache** before resetting.
@@ -51,14 +57,14 @@ In **KXR 1.1**, choose a folder during setup or open **Settings → Advanced →
 
 ## Get started
 
-1. Download **KXR-1.1-Setup.exe** from the [1.1 prerelease](https://github.com/AGVibecoder/KXR/releases/tag/v1.1) and install it in a writable folder.
-2. Open **KXR** and select your compatible game build folder. KXR checks the required files. Import saves only if you want to.
+1. Choose **KXR-1.2-Setup.exe** or **KXR-1.2-Portable.zip** from [KXR 1.2](https://github.com/AGVibecoder/KXR/releases/tag/v1.2). Install or extract the entire folder to a writable location. Open **KXR.exe**.
+2. Select your compatible game build folder. KXR checks the required files. Import saves only if you want to.
 3. Choose a preset, confirm your resolution and press **Play**. Give the first pipeline build time to finish.
 
 > **First launch**
 > The game may crash the first time you run it. Reopen KXR and press **Play** again. If it crashes again, [report the problem](https://github.com/AGVibecoder/KXR/issues) and tell us what you saw just before the crash.
 
-You need 64-bit Windows 10 version 2004 or later, .NET Framework 4.8 or later, a compatible Direct3D 12 GPU and driver, and your own compatible game files. Hardware support varies by graphics feature. Setup includes the offline WebView2 installer for machines that need it.
+You need 64-bit Windows 10 version 2004 or later, .NET Framework 4.8 or later, a compatible Direct3D 12 GPU and driver, and your own compatible game files. Hardware support varies by graphics feature. The 1.2 launcher runs on Windows desktop controls without a browser runtime.
 
 | Key | In game |
 |---|---|
@@ -66,7 +72,11 @@ You need 64-bit Windows 10 version 2004 or later, .NET Framework 4.8 or later, a
 | **F10** | Change Easy settings. Confirmed edits carry back to the launcher. |
 | **F11** | Edit Advanced settings. Some changes take effect after a restart. |
 
-## What we measured
+## What we checked in 1.2
+
+We tested installation and extraction in separate, clean folders on one Windows PC. Both launchers opened and closed twice, and both packages produced the same 310 application files. A live 1440p session on a Radeon RX 7900 XTX reached gameplay with XeSS frame generation. Its local pipeline history yielded 184,958 resident pipelines and no unexpected missing variant pairs. Your count depends on your files, driver and play history.
+
+## Earlier development measurements
 
 In one 2560 × 1440 gameplay sample on a Radeon RX 7900 XTX, XeSS reported **46.1 real + 25.1 generated = 71.2 FPS** on average. Seven of the first eight five-second intervals with generation active were between 71.2 and 72.1 FPS. One fell to 66.5 with missing and repeated inputs. These rates measure output. They cannot establish latency or even frame spacing.
 
@@ -82,7 +92,7 @@ An earlier N7 development build ran a seven-zone route at native 1440p with fram
 | Frame generation | [Variable target](runtime/crates/larp-gpu/src/mvfg_target.rs) · [XeSS](runtime/crates/larp-gpu/src/xefg.rs) · [MVFG](runtime/crates/larp-gpu/src/mvfg.rs) · [FSR](runtime/crates/larp-gpu/src/fsrfg.rs) |
 | Build and test | [Windows build guide](BUILD.md) · [Installer](installer/KXR.iss) · [Preset checks](tests/presets.ps1) |
 
-The launcher and runtime can be compiled without a prior KXR installation. A playable package also needs third-party binaries. The [component manifest](components.sha256) lists the exact files and checksums for v1.1.
+The launcher and runtime can be compiled without a prior KXR installation. A playable package also needs third-party binaries. The [component manifest](components.sha256) lists the exact files and checksums for the required third-party components.
 
 ## Feedback and credits
 

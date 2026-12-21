@@ -1,0 +1,3 @@
+Extract the whole KXR folder before launching KXR.exe. Keep this file with the launcher.
+On first launch KXR prepares duplicate libraries locally. No network connection is required to prepare them.
+Choose your own game files during setup. Read README.txt for details.

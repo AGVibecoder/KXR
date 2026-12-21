@@ -919,6 +919,13 @@ impl Shader {
         } else {
             self.flags &= !(flags::MIN_PRECISION | flags::NATIVE_16BIT);
         }
+        if self.threads.is_some()
+            && self.mesh.is_none()
+            && super::uniform_loads()
+            && self.m.first_lane_loads() > 0
+        {
+            self.flags |= flags::WAVE_OPS;
+        }
         let mut resources = None;
         let mut bindings = Vec::new();
         let i32c = |s: &mut Self, v: u32| {

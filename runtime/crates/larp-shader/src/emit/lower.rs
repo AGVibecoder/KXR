@@ -5076,6 +5076,7 @@ impl<'a> Lower<'a> {
             let mut wave = if x.native.wave64 { 64 } else { 32 };
             let group = cs.threads.iter().product::<u32>();
             let one_wave = group <= wave;
+            let title_lds_dwords = s.lds_dwords;
             // A host whose waves are at most 32 lanes (NVIDIA) refuses `WaveSize(64)`. A console
             // wave64 program whose cross-lane code stays inside 32-lane halves – DPP rows,
             // `ds_swizzle`, `v_permlane16` / `v_permlanex16`, which the ISA confines there – runs
@@ -5232,6 +5233,8 @@ impl<'a> Lower<'a> {
             }
             if console_lanes || one_wave && s.lds_dwords > 0 || wave == 64 && wave64_listed(super::by_hash::current_hash()) {
                 s.wave_size = Some(wave);
+            } else if super::compute_wave32() && !(wave == 64 && group > 32 && title_lds_dwords != 0) {
+                s.wave_size = Some(32);
             }
         }
         let mut no_barrier = HashSet::new();
@@ -7687,10 +7690,12 @@ impl<'a> Lower<'a> {
     /// is the smallest number among them).
     fn med3(&mut self, a: V, b: V, third: V) -> V {
         let c = self.cur;
-        // Between two different constants: a clamp. A NaN gives the lower
-        // constant either way (the hardware's minimum of the three numbers).
-        // (LARP_RDNA_FLOAT bit 4)
-        if host_rdna() & super::rdna::MED3 != 0 {
+        if super::kxr_clamps() {
+            // Between two different constants: a clamp. A NaN gives the lower
+            // constant either way (the hardware's minimum of the three numbers).
+            // Off RDNA the clamp is exact too when neither bound is a zero: a
+            // NaN takes the lower bound (`max` returns the non-NaN operand), and
+            // a signed zero in `v` compares strictly against both bounds.
             let k = [a, b, third].map(|x| self.s.m.float_k(x));
             let ordered = match k {
                 [None, Some(x), Some(y)] => Some((a, b, third, x, y)),
@@ -7703,9 +7708,41 @@ impl<'a> Lower<'a> {
                 && !y.is_nan()
                 && x != y
             {
-                let (low, high) = if x < y { (p, q) } else { (q, p) };
-                let t = self.binary(35, v, low);
-                return self.binary(36, t, high);
+                let on_rdna = host_rdna() & super::rdna::MED3 != 0;
+                // [+0.0, 1.0] on RDNA: `dx.op.saturate` (a single clamp modifier).
+                if on_rdna
+                    && ((x.to_bits() == 0x0000_0000 && y == 1.0)
+                        || (y.to_bits() == 0x0000_0000 && x == 1.0))
+                {
+                    return self.unary(7, v);
+                }
+                if on_rdna || (x != 0.0 && y != 0.0) {
+                    let (low, high) = if x < y { (p, q) } else { (q, p) };
+                    let t = self.binary(35, v, low);
+                    return self.binary(36, t, high);
+                }
+            }
+        } else {
+            // Between two different constants: a clamp. A NaN gives the lower
+            // constant either way (the hardware's minimum of the three numbers).
+            // (LARP_RDNA_FLOAT bit 4)
+            if host_rdna() & super::rdna::MED3 != 0 {
+                let k = [a, b, third].map(|x| self.s.m.float_k(x));
+                let ordered = match k {
+                    [None, Some(x), Some(y)] => Some((a, b, third, x, y)),
+                    [Some(x), None, Some(y)] => Some((b, a, third, x, y)),
+                    [Some(x), Some(y), None] => Some((third, a, b, x, y)),
+                    _ => None,
+                };
+                if let Some((v, p, q, x, y)) = ordered
+                    && !x.is_nan()
+                    && !y.is_nan()
+                    && x != y
+                {
+                    let (low, high) = if x < y { (p, q) } else { (q, p) };
+                    let t = self.binary(35, v, low);
+                    return self.binary(36, t, high);
+                }
             }
         }
         let lo = self.binary(36, a, b);

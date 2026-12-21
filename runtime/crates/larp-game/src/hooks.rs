@@ -1222,6 +1222,13 @@ impl AudioMixUnlock {
 /// The hooks of one build.
 #[derive(Debug, Clone, Copy)]
 pub struct Hooks {
+    pub job_pool: Option<JobPool>,
+    /// Tree and foliage 3D LOD distance scale (`apps/larp` `tree_lod.rs`,
+    /// opt-in `LARP_TREE_LOD_SCALE`; ported from PengVIn 0.3.0).
+    pub tree_lod: Option<TreeLod>,
+    /// The cascaded shadow builder's sizing, level, depth, restriction,
+    /// fit and publish calls (ported from PengVIn 0.3.0).
+    pub shadows: Option<Shadows>,
     /// BLAKE3 of the original executable, hex.
     pub blake3: &'static str,
     pub pieces: Option<Pieces>,
@@ -1321,7 +1328,124 @@ pub struct Hooks {
     pub constant_alignments: &'static [usize],
 }
 
+/// The cascade builder: the resolution query before the cameras are fitted,
+/// then the mode predicate after the caster filtering parameters are
+/// computed (PengVIn 0.3.0 `Shadows`).
+#[derive(Debug, Clone, Copy)]
+pub struct Shadows {
+    /// Both depth textures, their companion allocations and the primary scale.
+    pub sizing: [CallSite; 4],
+    pub levels: CallSite,
+    pub depth: CallSite,
+    pub restriction: CallSite,
+    pub fit: CallSite,
+    pub publish: CallSite,
+}
+
+/// The call sites and the function the tree / foliage LOD scale hooks
+/// (`apps/larp` `tree_lod.rs`, PengVIn 0.3.0 `TreeLod`). Each call site's
+/// destination (`rva + 5 + rel32`) is the title function the hook stands in
+/// for at that one site.
+#[derive(Debug, Clone, Copy)]
+pub struct TreeLod {
+    /// The spatial bounds writer shared with other stores (detoured whole).
+    pub bounds: Function,
+    /// Map class assignment (can leave the sphere untouched).
+    pub classify: CallSite,
+    /// The map streaming point query, before the 3D vegetation group exists.
+    pub approach: CallSite,
+    /// Initialization and refresh of the cached billboard distance (one
+    /// destination).
+    pub model: CallSite,
+    pub refresh: CallSite,
+    /// The visibility range with the individual tree's size applied.
+    pub instance: CallSite,
+    /// The batch request distance factor.
+    pub batches: CallSite,
+    /// The drawable's mesh thresholds and final fade (one destination, the
+    /// per-drawable scale getter; both callers are shared with other props).
+    pub mesh: CallSite,
+    pub fade: CallSite,
+    /// The visibility interval call after the imposter type check.
+    pub coverage: CallSite,
+    /// Vtable +0x60's per-view mesh range selection (1.0 in XMM3).
+    pub selection: CallSite,
+    /// Per-job group filtering, before either layout is culled by distance.
+    pub activation: CallSite,
+}
+
+/// The frame task graph's pool of parallel-for batch contexts (`apps/larp` `jobpool.rs`):
+/// scaled at boot so heavy frames do not run out of batch contexts and hit `int3` at title+0x8F67E7.
+#[derive(Debug, Clone, Copy)]
+pub struct JobPool {
+    pub size_lookup: CallSite,
+    pub lookup: usize,
+    pub hash: u32,
+    pub default: u32,
+    pub pool: usize,
+    pub element_size_at: usize,
+    pub count_at: usize,
+    pub in_use_at: usize,
+    pub element_size: u32,
+}
+
 const HOOKS: &[Hooks] = &[Hooks {
+    // Cap the distances after the title applies its factors. Keep the
+    // earlier batch request separate so a fallback can be streamed in.
+    tree_lod: Some(TreeLod {
+        // Spatial bounds writer shared with other stores. Three whole pushes.
+        bounds: Function { rva: 0x548_32E0, entry: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55], rip_relative: &[] },
+        // Map class assignment can leave the sphere untouched.
+        classify: CallSite { rva: 0x23D_861E, bytes: [0xE8, 0x6D, 0x03, 0x00, 0x00] },
+        // Map streaming point query, before the 3D vegetation group exists.
+        approach: CallSite { rva: 0x23D_4EEB, bytes: [0xE8, 0xE0, 0x4E, 0xCC, 0xFE] },
+        // Per-job group filtering, before either layout is culled by distance.
+        activation: CallSite { rva: 0x4F2_C0DF, bytes: [0xE8, 0xAC, 0x29, 0x00, 0x00] },
+        // Initialization and refresh of the cached billboard distance.
+        model: CallSite { rva: 0x68_DA29, bytes: [0xE8, 0x42, 0x97, 0x7D, 0x04] },
+        refresh: CallSite { rva: 0x4E6_6FC3, bytes: [0xE8, 0xA8, 0x01, 0x00, 0x00] },
+        // Visibility range with the individual tree's size already applied.
+        instance: CallSite { rva: 0xDE_1DE7, bytes: [0xE8, 0x44, 0xE7, 0x28, 0x04] },
+        batches: CallSite { rva: 0x556_436D, bytes: [0xE8, 0xDE, 0x2E, 0x90, 0xFF] },
+        // The drawable's mesh thresholds and final fade use the same
+        // per-drawable scale getter. Both callers are shared with other props.
+        mesh: CallSite { rva: 0x557_9D65, bytes: [0xE8, 0x76, 0xB9, 0x8E, 0xFF] },
+        fade: CallSite { rva: 0x4E6_538F, bytes: [0xE8, 0x4C, 0x03, 0x00, 0x00] },
+        // Vtable +0x60 passes 1.0 in XMM3 for both ends of the view's mesh range.
+        selection: CallSite { rva: 0x4EC_70D1, bytes: [0xE8, 0x0A, 0x6F, 0x1A, 0xFB] },
+        // The visibility interval call after the imposter type check.
+        // Leave the non-imposter path at 0xDE_1ED9 alone.
+        coverage: CallSite { rva: 0xDE_1E4B, bytes: [0xE8, 0x10, 0x21, 0x39, 0x04] },
+    }),
+    // Cascade builder: resolution query before fitting the cameras, then
+    // mode predicate after caster filtering parameters have been computed.
+    shadows: Some(Shadows {
+        // Both depth textures, their companion allocations and the primary scale.
+        sizing: [
+            CallSite { rva: 0xCC_38E6, bytes: [0xE8, 0xC5, 0x52, 0x02, 0x01] },
+            CallSite { rva: 0xCC_39E2, bytes: [0xE8, 0xC9, 0x51, 0x02, 0x01] },
+            CallSite { rva: 0x5A4_0F85, bytes: [0xE8, 0x26, 0x7C, 0x2A, 0xFC] },
+            CallSite { rva: 0x5AD_0AAE, bytes: [0xE8, 0xFD, 0x80, 0x21, 0xFC] },
+        ],
+        levels: CallSite { rva: 0x1CE_8C0B, bytes: [0xE8, 0x70, 0x6A, 0x5A, 0x01] },
+        depth: CallSite { rva: 0x97_E579, bytes: [0xE8, 0xD2, 0x1B, 0x00, 0x00] },
+        restriction: CallSite { rva: 0x98_0721, bytes: [0xE8, 0xFA, 0xB7, 0x4E, 0x04] },
+        fit: CallSite { rva: 0x97_E023, bytes: [0xE8, 0x98, 0x25, 0x00, 0x00] },
+        publish: CallSite { rva: 0x97_F542, bytes: [0xE8, 0x39, 0x0D, 0xA5, 0x04] },
+    }),
+    job_pool: Some(JobPool {
+        // `call sub_1450CEF40` at title+0x5ADA160 in `sub_145ADA140`.
+        size_lookup: CallSite { rva: 0x5AD_A160, bytes: [0xE8, 0xDB, 0x4D, 0x5F, 0xFF] },
+        lookup: 0x50C_EF40,
+        hash: 0x2B86_8553,
+        default: 1,
+        pool: 0x99A_AD38,
+        element_size_at: 0x8,
+        count_at: 0xC,
+        in_use_at: 0x10,
+        element_size: 0x9660,
+    }),
+
     blake3: "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93",
     constant_alignments: &[0x4D9_F530, 0x4EE_CCD0, 0x3_78DD, 0x4_C11D, 0x248_D6ED, 0x248_D79D],
     pieces: Some(Pieces {

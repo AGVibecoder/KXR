@@ -303,6 +303,18 @@ fn read(dir: &Path) -> Result<HashMap<(String, &'static str), File>, String> {
     let entries = std::fs::read_dir(dir)
         .map_err(|e| format!("the replacement shaders' folder {} cannot be read: {e}", dir.display()))?;
     let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
+    if std::env::var("LARP_LIGHT_GATHER_FIX").is_ok_and(|s| s.trim() == "1")
+        && larp_shader::emit::view_heap_limit() != (1 << 21) - 1
+        && !native.contains("39f0e9aeb156a61c")
+    {
+        let fixed = dir.join("light-gather-fix/39f0e9aeb156a61c.compute.dxil");
+        if fixed.is_file() {
+            paths.push(fixed);
+            tracing::info!("shader replacements: light gather with corrected buffer addressing requested");
+        } else {
+            tracing::warn!("light gather fix unavailable, keeping KXR translation");
+        }
+    }
     paths.retain(|path| {
         let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
         !name.split_once('.').is_some_and(|(hash, _)| native.contains(hash))
@@ -428,7 +440,20 @@ fn attach_variants(dir: &Path, files: &mut HashMap<(String, &'static str), File>
             .file_name()
             .expect("loaded from the folder")
             .to_owned();
-        file.wide = load_variant(&dir.join("heap-2097152").join(&fname), file, "wide", refused).map(Box::new);
+        let mut variant_dir = dir.to_path_buf();
+        if fname == "7c649c422f6208e4.pixel.dxil"
+            && std::env::var("LARP_VIGNETTE").is_ok_and(|s| s.eq_ignore_ascii_case("off"))
+        {
+            let no_vignette = dir.join("no-vignette");
+            if let Some(off) = load_variant(&no_vignette.join(&fname), file, "no vignette", refused) {
+                *file = off;
+                variant_dir = no_vignette;
+                tracing::info!("vignette: screen-edge darkening disabled");
+            } else {
+                tracing::warn!("vignette: variant unavailable, keeping the original effect");
+            }
+        }
+        file.wide = load_variant(&variant_dir.join("heap-2097152").join(&fname), file, "wide", refused).map(Box::new);
         if let Some(mut od) = load_variant(&dir.join("nvidia-od").join(&fname), file, "-Od", refused) {
             od.wide = load_variant(
                 &dir.join("nvidia-od").join("heap-2097152").join(&fname),

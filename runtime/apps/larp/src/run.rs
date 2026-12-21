@@ -164,7 +164,7 @@ pub fn run(
                 larp_game::prompts::Style::PlayStation => "PlayStation symbols",
                 larp_game::prompts::Style::KeyCaps => "Keyboard key caps",
             };
-            
+
             if style == larp_game::prompts::Style::KeyCaps
                 && larp_hle::modules::gameinput::mouse::mnk_enabled()
             {
@@ -172,7 +172,7 @@ pub fn run(
                     larp_hle::modules::gameinput::mouse::bound_keys(),
                 );
             }
-            
+
             if let Some(b) = build {
                 match unsafe { larp_game::prompts::hook::install(&image, b.key_prompts, style) } {
                     Ok(()) => println!("prompts        {label}: hook placed"),
@@ -237,6 +237,16 @@ pub fn run(
     crate::hooks::audio_mix_unlock(&hash, image.base());
     crate::hooks::capacities(&hash, image.base());
     crate::hooks::range_allocator(&hash, image.base());
+    crate::jobpool::install(&hash, image.base());
+    crate::tree_lod::install(&hash, image.base());
+    crate::shadows::install(&hash, image.base());
+    // The title-specific hook table and call-site checks must both match.
+    if larp_game::hooks::hooks(&hash).is_some() {
+        crate::phone_exposure::install(image.base(), image.info().size_of_image as usize);
+        crate::console_preset::install(image.base(), image.info().size_of_image as usize);
+        // SAFETY: verified title image, before any title thread runs.
+        unsafe { larp_hle::crashguard::install(&hash, image.base()) };
+    }
     crate::pieces::install(&hash, image.base()).map_err(anyhow::Error::msg)?;
     crate::hooks::stream_pager(&hash, image.base(), stream_budget.map(|mb| mb << 20)).map_err(anyhow::Error::msg)?;
     crate::mips::install(&hash, image.base()).map_err(anyhow::Error::msg)?;

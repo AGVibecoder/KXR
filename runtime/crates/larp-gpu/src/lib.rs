@@ -52,12 +52,15 @@ pub mod tableslots;
 pub mod bvh;
 pub mod dlss;
 pub mod dlssfg;
-/// The programs of the title's depth of field, listed; nothing acts on them yet.
+mod nodof;
+/// Inventory of the title's depth-of-field programs.
 pub mod dof;
 pub mod mfg;
 pub mod slfg;
 pub mod ffx;
 pub mod fsr;
+mod fgcar;
+mod fsr_reactive;
 mod fsrfg;
 mod mvfg;
 pub mod mvfg_target;
@@ -110,7 +113,25 @@ pub mod rootsize;
 mod rt;
 mod sampler;
 mod screenpace;
-pub mod shader_cache;
+// Keep the original cache module byte-for-byte. Its own source contributes
+// to the translator ID, so post-processing choices belong outside it.
+#[path = "shader_cache.rs"]
+mod translation_cache;
+pub mod shader_cache {
+    use super::{nodof, translation_cache};
+    pub use translation_cache::use_shader_cache;
+    pub(crate) use translation_cache::counts;
+
+    pub(crate) fn host_shader(input: &[u8]) -> Result<larp_shader::emit::HostShader, String> {
+        let focused = nodof::for_translation(input);
+        translation_cache::host_shader(focused.as_deref().unwrap_or(input))
+    }
+
+    pub(crate) fn host_shader_quad_masked(input: &[u8]) -> Result<larp_shader::emit::HostShader, String> {
+        let focused = nodof::for_translation(input);
+        translation_cache::host_shader_quad_masked(focused.as_deref().unwrap_or(input))
+    }
+}
 pub mod shader_replace;
 pub mod sharpen;
 mod memory;

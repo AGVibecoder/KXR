@@ -513,6 +513,8 @@ pub(crate) struct HostPipeline {
     pub(crate) pso: ID3D12PipelineState,
     pub(crate) root: ID3D12RootSignature,
     /// Vertex, then pixel stage, or the compute stage.
+    /// Draw-time classification only. Does not enter the state description or cache keys.
+    pub(crate) alpha_blend: bool,
     pub(crate) stages: Vec<Stage>,
     /// The vertex buffer slots it reads (bit per slot).
     pub(crate) slots: u32,
@@ -812,6 +814,7 @@ impl HostPipeline {
                 mesh: false,
                 pso,
                 root,
+                alpha_blend: false,
                 stages: bound,
                 name: format!("{shaders:?}"),
                 slots: 0,
@@ -844,6 +847,19 @@ impl HostPipeline {
             false
         };
         // The variant's sample mask: all enabled, the quad mask in its place.
+        let alpha_blend = {
+            let rt0 = &g.blend.RenderTarget[0];
+            let blend_on = rt0.BlendEnable.as_bool();
+            let additive = rt0.BlendOp == D3D12_BLEND_OP_ADD
+                && rt0.SrcBlend == D3D12_BLEND_ONE
+                && rt0.DestBlend == D3D12_BLEND_ONE;
+            // Only depth-tested transparent world passes (DepthEnable && !DepthWrite).
+            // Fullscreen depth-disabled alpha passes (e.g. deferred/sky/lighting blends)
+            // run before world transparency and must not trigger pre-alpha capture early.
+            let depth_test_only = g.depth.DepthEnable.as_bool()
+                && g.depth.DepthWriteMask == D3D12_DEPTH_WRITE_MASK_ZERO;
+            blend_on && !additive && depth_test_only
+        };
         let sample_mask = if quad { u32::MAX } else { g.sample_mask };
         let state = if quad { format!("{} quad mask", g.describe()) } else { g.describe() };
         if mesh.is_some() {
@@ -876,6 +892,7 @@ impl HostPipeline {
                 mesh: true,
                 pso,
                 root,
+                alpha_blend,
                 stages: bound,
                 name: format!("{shaders:?}"),
                 slots: 0,
@@ -1007,6 +1024,7 @@ impl HostPipeline {
             mesh: false,
             pso,
             root,
+            alpha_blend,
             stages: bound,
             name: format!("{shaders:?}"),
             slots: g.slots(),

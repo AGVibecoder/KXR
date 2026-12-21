@@ -1,5 +1,6 @@
 /obj/
 /stage/
+/stage-*/
 /dist/
 /Tools/
 /components/
@@ -17,3 +18,5 @@
 .env
 .vs/
 .idea/
+
+/lab/

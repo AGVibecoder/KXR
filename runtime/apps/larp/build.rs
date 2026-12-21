@@ -109,6 +109,12 @@ fn compile(
     let part = to.with_extension("dxil.part");
     let mut command = Command::new(dxc);
     command.args(["-nologo", "-T", profile, "-E", "main", "-HV", "2021", "-enable-16bit-types", opt_flag, "-Qstrip_reflect"]);
+    if from.file_name().is_some_and(|n| n == "39f0e9aeb156a61c.compute.hlsl") {
+        command.arg("-DLARP_LIGHT_GATHER_FIX=1").arg("-I").arg(from.parent().unwrap().join("../replace"));
+    }
+    if to.components().any(|c| c.as_os_str() == "no-vignette") {
+        command.arg("-DLARP_NO_VIGNETTE=1");
+    }
     if let Some(size) = heap_size {
         // No -validator-version pin: dxc 1.8 (the current Windows SDK) rejects
         // 1.9, and the DXIL it emits is what every existing replacement uses.
@@ -153,6 +159,17 @@ fn replacements() {
     let mut include = None;
     newest_include(&shaders, &mut include);
     let mut failed: Vec<String> = Vec::new();
+    // Keep the corrected gather opt-in. The original KXR translation remains
+    // the default, including on wider heaps that need different addressing.
+    let gather = shaders.join("replace-optional/39f0e9aeb156a61c.compute.hlsl");
+    let gather_dir = out.join("light-gather-fix");
+    let fixed = gather_dir.join("39f0e9aeb156a61c.compute.dxil");
+    if !modified(&fixed).is_some_and(|made| Some(made) >= modified(&gather) && Some(made) >= include) {
+        std::fs::create_dir_all(&gather_dir).expect("light gather output folder");
+        if let Err(e) = compile(&dxc(), &gather, &fixed, "cs_6_6", Some(1_000_000), "-O3") {
+            failed.push(e);
+        }
+    }
     let mut jobs: Vec<(&Path, PathBuf, &'static str, Option<u32>, &'static str)> = Vec::new();
     for path in &files {
         let (Some(name), Some(kind)) =
@@ -185,6 +202,8 @@ fn replacements() {
         ]
         .into_iter()
         .chain(uses_layout.then(|| (out.join("heap-2097152"), Some(2_097_152), "-O3")))
+        .chain((name == "7c649c422f6208e4.pixel").then(|| (out.join("no-vignette"), uses_layout.then_some(1_000_000), "-O3")))
+        .chain((name == "7c649c422f6208e4.pixel" && uses_layout).then(|| (out.join("no-vignette").join("heap-2097152"), Some(2_097_152), "-O3")))
         .chain(needs_nvidia_od.then(|| (out.join("nvidia-od"), uses_layout.then_some(1_000_000), "-Od")))
         .chain((needs_nvidia_od && uses_layout).then(|| {
             (out.join("nvidia-od").join("heap-2097152"), Some(2_097_152), "-Od")

@@ -28,6 +28,8 @@ pub mod mouse;
 mod haptics;
 mod taps;
 mod playstation;
+#[cfg(any(windows, test))]
+mod touchpad;
 mod ps5_trigger;
 mod script;
 mod sdl;

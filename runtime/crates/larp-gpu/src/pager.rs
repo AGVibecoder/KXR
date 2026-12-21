@@ -160,6 +160,7 @@ pub(crate) fn in_arena(at: usize, len: usize) -> bool {
 /// still writes a range, `budget` the pool budget the launch asked for in
 /// place of the title's ([`lower_budget`]). Call before the title runs.
 pub fn install(title: Title, in_flight: fn(usize, usize) -> bool, budget: Option<u64>) {
+    crate::heaps::init_reclaim();
     let _ = TITLE.set(title);
     let _ = IN_FLIGHT.set(in_flight);
     ASKED.store(budget.unwrap_or(0), Relaxed);
@@ -717,6 +718,7 @@ impl State {
             }
         }
         if t.used() == t.budget() {
+            crate::heaps::request_reclaim();
             add(REFUSED_BUDGET, 1);
             return None;
         }
@@ -841,6 +843,7 @@ pub unsafe fn alloc_map(map: *mut u8) -> bool {
     let total = blocks.wrapping_add(u64::from(slots.wrapping_add(0xFFFF) & 0xFFFF_0000));
     if t.used().wrapping_add(total) > t.budget() {
         t.starve();
+        crate::heaps::request_reclaim();
         add(REFUSED_BUDGET, 1);
         return false;
     }

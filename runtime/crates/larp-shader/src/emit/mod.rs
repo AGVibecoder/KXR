@@ -1687,3 +1687,33 @@ mod no_live_quads_tests {
         }
     }
 }
+
+pub(crate) fn fixed_lds_stores() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_FIXED_LDS_STORES").as_deref() == Ok("1"))
+}
+
+pub(crate) fn unread_query_state_drop() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_UNREAD_QUERY_STATE_DROP").as_deref() == Ok("1"))
+}
+
+pub(crate) fn kxr_packed16() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_KXR_PACKED16").as_deref() == Ok("1"))
+}
+
+pub(crate) fn kxr_clamps() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_KXR_CLAMPS").as_deref() == Ok("1"))
+}
+
+pub(crate) fn compute_wave32() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_COMPUTE_WAVE32").as_deref() == Ok("1"))
+}
+
+pub(crate) fn uniform_loads() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_UNIFORM_LOADS").as_deref() == Ok("1"))
+}

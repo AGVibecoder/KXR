@@ -540,6 +540,9 @@ impl Module {
             }
         }
         if passes & DEAD != 0 {
+            if crate::emit::fixed_lds_stores() {
+                self.gather_guarded_stores();
+            }
             self.drop_dead();
         }
     }
@@ -1461,6 +1464,80 @@ impl Module {
                             && self.type_of(z) == ty
                         {
                             return Some(z);
+                        }
+                        // Packed-16 unpack folds:
+                        //   Trunc16(Or(ZExt16(lo), Shl(_, >=16))) -> lo
+                        //   Trunc16(LShr(Shl(ZExt16|SExt16(hi), 16), 16)) -> hi
+                        //   Trunc16(LShr(Or(ZExt16(_), Shl(ZExt16|SExt16(hi), 16)), 16)) -> hi
+                        if crate::emit::kxr_packed16() && op == Cast::Trunc
+                            && to == 16
+                            && self.int_bits(from) == Some(32)
+                            && let V::Inst(y) = x
+                        {
+                            let is_zext16 = |v: V| -> Option<V> {
+                                let V::Inst(idx) = v else { return None };
+                                match self.insts[idx as usize].op {
+                                    Op::Cast(Cast::ZExt, z) if self.type_of(z) == ty => Some(z),
+                                    _ => None,
+                                }
+                            };
+                            let is_ext16 = |v: V| -> Option<V> {
+                                let V::Inst(idx) = v else { return None };
+                                match self.insts[idx as usize].op {
+                                    Op::Cast(Cast::ZExt | Cast::SExt, z) if self.type_of(z) == ty => Some(z),
+                                    _ => None,
+                                }
+                            };
+                            let shl16_arg = |v: V| -> Option<V> {
+                                let V::Inst(idx) = v else { return None };
+                                match self.insts[idx as usize].op {
+                                    Op::Bin(Bin::Shl, a, s) if self.int_k(s).is_some_and(|(_, k)| k == 16) => Some(a),
+                                    _ => None,
+                                }
+                            };
+                            let shl_ge16 = |v: V| -> bool {
+                                let V::Inst(idx) = v else { return false };
+                                matches!(
+                                    self.insts[idx as usize].op,
+                                    Op::Bin(Bin::Shl, _, s) if self.int_k(s).is_some_and(|(_, k)| k >= 16)
+                                )
+                            };
+                            match self.insts[y as usize].op {
+                                Op::Bin(Bin::Or, a, b) => {
+                                    if let Some(lo) = is_zext16(a) && shl_ge16(b) {
+                                        return Some(lo);
+                                    }
+                                    if let Some(lo) = is_zext16(b) && shl_ge16(a) {
+                                        return Some(lo);
+                                    }
+                                }
+                                Op::Bin(Bin::LShr, src, shift)
+                                    if self.int_k(shift).is_some_and(|(_, k)| k == 16) =>
+                                {
+                                    if let Some(hi_ext) = shl16_arg(src)
+                                        && let Some(hi) = is_ext16(hi_ext)
+                                    {
+                                        return Some(hi);
+                                    }
+                                    if let V::Inst(s_idx) = src
+                                        && let Op::Bin(Bin::Or, a, b) = self.insts[s_idx as usize].op
+                                    {
+                                        if is_zext16(a).is_some()
+                                            && let Some(hi_ext) = shl16_arg(b)
+                                            && let Some(hi) = is_ext16(hi_ext)
+                                        {
+                                            return Some(hi);
+                                        }
+                                        if is_zext16(b).is_some()
+                                            && let Some(hi_ext) = shl16_arg(a)
+                                            && let Some(hi) = is_ext16(hi_ext)
+                                        {
+                                            return Some(hi);
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
                         }
                         None
                     }
@@ -2774,7 +2851,62 @@ impl Module {
     /// [`DEAD`]: keeps the instructions with an effect, the branch
     /// conditions, and what they read, transitively; the rest leave their
     /// blocks. Blocks no branch reaches are emptied (they are not written).
+    fn reads_query_state(&self, i: u32) -> bool {
+        matches!(&self.insts[i as usize].op, Op::Call(f, _) if self.funcs[*f as usize].name.starts_with("dx.op.rayQuery_State"))
+    }
+
+    pub(super) fn gather_guarded_stores(&mut self) -> bool {
+        let n = self.blocks.len();
+        let reached = self.reached();
+        let effects = self.effects();
+        let mut preds = vec![0usize; n];
+        for b in (0..n).filter(|&b| reached[b]) {
+            for &s in successors(self.blocks[b].term).iter() {
+                preds[s] += 1;
+            }
+        }
+        let mut changed = false;
+        for a in (0..n).filter(|&a| reached[a]) {
+            let Some(Term::CondBr(test, arm, join)) = self.blocks[a].term else { continue };
+            let Some(Term::CondBr(again, next_arm, next_join)) = self.blocks[join].term else { continue };
+            let apart = [a, arm, join, next_arm, next_join];
+            if (0..4).any(|i| apart[i + 1..].contains(&apart[i])) || arm == 0 || next_arm == 0 {
+                continue;
+            }
+            let alone = |m: &Self, b: usize, from: usize| {
+                preds[b] == from && m.blocks[b].phis.is_empty()
+            };
+            if again != test
+                || !alone(self, arm, 1)
+                || !alone(self, join, 2)
+                || !alone(self, next_arm, 1)
+                || !matches!(self.blocks[arm].term, Some(Term::Br(to)) if to == join)
+                || self.blocks[arm].body.is_empty()
+                || !self.blocks[arm].body.iter().all(|&i| matches!(self.insts[i as usize].op, Op::Store(..) | Op::Gep(..)))
+            {
+                continue;
+            }
+            let computes = self.blocks[join].body.iter().all(|&i| match &self.insts[i as usize].op {
+                Op::Bin(..) | Op::Cast(..) | Op::Cmp(..) | Op::Select(..) | Op::Extract(..) | Op::Gep(..) => true,
+                Op::Call(f, _) => effects[*f as usize] == Effect::Pure,
+                _ => false,
+            });
+            if !computes {
+                continue;
+            }
+            let mut moved = std::mem::take(&mut self.blocks[arm].body);
+            moved.append(&mut self.blocks[next_arm].body);
+            self.blocks[next_arm].body = moved;
+            self.blocks[a].term = Some(Term::Br(join));
+            preds[arm] = 0;
+            preds[join] = 1;
+            changed = true;
+        }
+        changed
+    }
+
     fn drop_dead(&mut self) {
+        let unread_state = crate::emit::unread_query_state_drop();
         let effects = self.effects();
         let reached = self.reached();
         let mut live = vec![false; self.insts.len()];
@@ -2792,7 +2924,7 @@ impl Module {
                 continue;
             }
             for &i in &blk.body {
-                if self.has_effect(&effects, i) {
+                if self.has_effect(&effects, i) && !(unread_state && self.reads_query_state(i)) {
                     mark(&mut live, &mut work, V::Inst(i));
                 }
             }
@@ -3426,6 +3558,62 @@ mod tests {
 #[cfg(test)]
 mod tests_jopt {
     use super::*;
+
+    #[test]
+    fn packed_16_unpacks_fold_to_the_packed_halves() {
+        if !crate::emit::kxr_packed16() { return; }
+        let mut s = crate::emit::shader::Shader::new(false);
+        let b = s.entry;
+        let i32t = s.t.i32;
+        let i16t = s.m.int(16);
+        let src_lo = s.m.global("lo", i16t, 3);
+        let src_hi = s.m.global("hi", i16t, 3);
+        let out = s.m.global("out", i16t, 3);
+        let wide = s.m.global("wide", i32t, 3);
+        let (lo, hi) = (s.m.load(b, src_lo), s.m.load(b, src_hi));
+        let other = s.m.load(b, wide);
+        let k16 = s.m.i32(16);
+        let k20 = s.m.i32(20);
+        let zlo = s.m.cast(b, Cast::ZExt, lo, i32t);
+        let zhi = s.m.cast(b, Cast::ZExt, hi, i32t);
+        let shi = s.m.cast(b, Cast::SExt, hi, i32t);
+        // Trunc16(Or(ZExt16(lo), Shl(_, >=16))) -> lo
+        let up = s.m.bin(b, Bin::Shl, other, k20);
+        let packed_lo = s.m.bin(b, Bin::Or, up, zlo);
+        let t_lo = s.m.cast(b, Cast::Trunc, packed_lo, i16t);
+        // Trunc16(LShr(Shl(SExt16(hi), 16), 16)) -> hi
+        let shl_s = s.m.bin(b, Bin::Shl, shi, k16);
+        let down_s = s.m.bin(b, Bin::LShr, shl_s, k16);
+        let t_hi_s = s.m.cast(b, Cast::Trunc, down_s, i16t);
+        // Trunc16(LShr(Or(ZExt16(lo), Shl(ZExt16(hi), 16)), 16)) -> hi
+        let shl_z = s.m.bin(b, Bin::Shl, zhi, k16);
+        let packed = s.m.bin(b, Bin::Or, zlo, shl_z);
+        let down = s.m.bin(b, Bin::LShr, packed, k16);
+        let t_hi = s.m.cast(b, Cast::Trunc, down, i16t);
+        // Not folded: a shift under 16 leaves upper bits of `other` in the low half.
+        let k8 = s.m.i32(8);
+        let up8 = s.m.bin(b, Bin::Shl, other, k8);
+        let mixed = s.m.bin(b, Bin::Or, zlo, up8);
+        let t_mixed = s.m.cast(b, Cast::Trunc, mixed, i16t);
+        for v in [t_lo, t_hi_s, t_hi, t_mixed] {
+            s.m.store(b, out, v);
+        }
+        s.m.terminate(b, Term::Ret);
+        s.m.optimise(FOLD | DEAD);
+    fn stored_values(m: &Module, b: usize) -> Vec<V> {
+        m.blocks[b]
+            .body
+            .iter()
+            .filter_map(|&i| match m.insts[i as usize].op {
+                Op::Store(_, v) => Some(v),
+                _ => None,
+            })
+            .collect()
+    }
+        let got = stored_values(&s.m, b);
+        assert_eq!(got[..3], [lo, hi, hi], "the packed halves come straight through");
+        assert_eq!(got[3], t_mixed, "a shift under 16 keeps the truncation");
+    }
 
     #[test]
     fn folds_half_i16_bitcasts_and_half_compares() {

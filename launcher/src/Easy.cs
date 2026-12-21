@@ -46,13 +46,13 @@ namespace KestrelLauncher
                 new Advanced("hud", "HUD", "hud_placement", "hud_scale"),
                 new Advanced("upscaling", "Upscaling & frames", "upscaler", "upscaler_mode", "sharpening", "frame_generator", "frame_generation", "mvfg_target", "mvfg_strength",
                     nvidia ? "" : "antilag2", amd ? "" : "reflex", amd ? "" : "nvapi_cvv"),
-                new Advanced("picture", "Picture", "texture_detail", "texture_streaming_quality", "max_tex_upgrades", "texture_bias", "aniso_16", "saturation", "exposure", "taa", "sharpen_intensity"),
-                new Advanced("rt", "Shadows & lighting", "directional_shadow_quality", "hair_shadows", "light_rt", "rt_sun_shadows", "rt_local_shadows", "rt_lod_light_shadows", "rt_dynamic_shadows", "bvh_quality", "reflection_quality", "gi_quality", "volumetrics_quality", "volumetrics_lighting", "volumetrics_full_res"),
-                new Advanced("world", "World detail", "high_fps_detail", "lod_scale", "small_cull", "grass", "trees", "vehicle_bias", "vehicle_hd", "vehicle_tex", "particles"),
+                new Advanced("picture", "Picture", "phone_exposure", "texture_detail", "texture_streaming_quality", "max_tex_upgrades", "texture_bias", "aniso_16", "saturation", "exposure", "taa", "sharpen_intensity", "vignette", "depth_of_field"),
+                new Advanced("rt", "Shadows & lighting", "sun_atlas", "directional_shadow_quality", "hair_shadows", "light_rt", "rt_sun_shadows", "rt_local_shadows", "rt_lod_light_shadows", "rt_dynamic_shadows", "bvh_quality", "reflection_quality", "gi_quality", "volumetrics_quality", "volumetrics_lighting", "volumetrics_full_res"),
+                new Advanced("world", "World detail", "tree_mesh_range", "high_fps_detail", "lod_scale", "small_cull", "grass", "trees", "vehicle_bias", "vehicle_hd", "vehicle_tex", "particles"),
                 engine,
-                new Advanced("experimental", "Experimental", "graphics_quality_preset", "texture_quality", "desired_fps"),
+                new Advanced("experimental", "Experimental", "base_quality_profile", "graphics_quality_preset", "texture_quality", "desired_fps"),
                 new Advanced("shaders", "Shaders", "pipeline_mode", "preload_threads") { cache = true },
-                new Advanced("controls", "Controls", "controls", "prompts", "first_person"),
+                new Advanced("controls", "Controls", "ds_touchpad", "controls", "prompts", "first_person"),
                 new Advanced("launcher", "Launcher & mods", "after_launch", "check_updates", "mods_enabled")
             };
         }
@@ -69,7 +69,7 @@ namespace KestrelLauncher
         }
     }
 
-    // One ordered list for the WebView, F10 and the return channel.
+    // One ordered list for the launcher, F10 and the return channel.
     internal static class Easy
     {
         public static readonly string[][] Sections = {
@@ -77,7 +77,7 @@ namespace KestrelLauncher
             new[] { "Picture", "upscaler", "upscaler_mode", "sharpening", "frame_generator", "frame_generation", "mvfg_target", "mvfg_strength",
                     "saturation", "texture_detail", "texture_streaming_quality", "aniso_16" },
             new[] { "Lighting", "lighting_quality", "reflection_quality", "gi_quality", "volumetrics_quality", "volumetrics_lighting" },
-            new[] { "Motion blur", "motion_blur", "motion_blur_scale", "motion_blur_limit" },
+            new[] { "Camera effects", "vignette", "depth_of_field", "motion_blur", "motion_blur_scale", "motion_blur_limit" },
             new[] { "Shadows & world", "directional_shadow_quality", "rt_sun_shadows", "rt_local_shadows", "light_rt", "high_fps_detail" },
             new[] { "Controls", "controls", "prompts" },
             new[] { "Launcher", "game_dir", "after_launch", "mods_enabled", "check_updates" }

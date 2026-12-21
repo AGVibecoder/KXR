@@ -23,7 +23,7 @@ cbuffer Constants : register(b0)
     uint flags;
     float nearp;    // the near and far plane distances
     float farp;
-    uint pad0;
+    float vehicleZoom;
 };
 
 // flags
@@ -37,6 +37,8 @@ cbuffer Constants : register(b0)
 #define F_NOBOTH 128u
 #define F_MVFLIP 256u  // the title's vectors point the other way
 #define F_NOLIGHT 512u
+#define F_VEHICLE 1024u
+#define F_FADE 2048u
 #define F_NOFRINGE 0x80000000u
 
 Texture2D<float4> frameA : register(t0);
@@ -45,6 +47,7 @@ Texture2D<float4> depthB : register(t2);
 Texture2D<float4> mvB : register(t3);
 Texture2D<float4> depthA : register(t4);
 Texture2D<float4> mvA : register(t5);
+Texture2D<float2> vehicleField : register(t6);
 RWTexture2D<float4> dil : register(u0);
 RWBuffer<uint> keys : register(u1);
 RWTexture2D<float4> lvl[7] : register(u2);
@@ -267,6 +270,41 @@ bool near_edge(bool inA_, int2 q, float zP)
     }
     return false;
 }
+// Adapted from the handoff's FSR car-disocclusion, shadow and edge patches.
+// The mask stores its levels in subpixel units. Never interpolate the codes
+// themselves, since the body and shadow zone have distinct meanings.
+float2 vehicleLevel(int2 at, int2 size)
+{
+    const bool metadata = at.y == 0 && at.x < 16; // FSR zoom metadata
+    return metadata ? float2(0, 0) : vehicleField.Load(int3(at, 0)) * float(max(size.x, size.y));
+}
+float carCoverage(float2 uv, int2 size, bool previous)
+{
+    float2 pos = uv * float2(size) - 0.5;
+    int2 base = int2(floor(pos));
+    float2 fracPos = frac(pos);
+    float amount = 0.0;
+    [unroll] for (int k = 0; k < 4; ++k)
+    {
+        int2 delta = int2(k & 1, k >> 1);
+        float2 w = lerp(1.0 - fracPos, fracPos, float2(delta));
+        int2 xy = base + delta;
+        if (w.x * w.y > 0.01 && all(xy >= 0) && all(xy < size))
+        {
+            float2 both = vehicleLevel(xy, size);
+            float v = previous ? both.y : both.x;
+            float body = v > 0.47 ? 1.0 : saturate((v - (v > 0.435 ? 0.44 : 0.41)) / 0.02);
+            amount = max(amount, body);
+        }
+    }
+    return amount;
+}
+float shadowDisagreement(float3 a, float3 b)
+{
+    float3 y = float3(0.2126, 0.7152, 0.0722);
+    float ya = dot(a, y), yb = dot(b, y);
+    return saturate((abs(ya - yb) / max(max(ya, yb), 0.0255) - 0.08) / 0.22);
+}
 [numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID)
 {
     const int2 p = int2(id.xy);
@@ -286,6 +324,31 @@ bool near_edge(bool inA_, int2 q, float zP)
     if (v.w < 0.5)
         v = float4(mB(r), rzB(r), 1.0);
     const bool hole = keys[uint(r.y) * rsz.x + uint(r.x)] == 0u;
+    int2 fieldSize = 1;
+    float zone = 0.0;
+    [branch] if ((flags & F_VEHICLE) != 0u)
+    {
+        uint fw, fh;
+        vehicleField.GetDimensions(fw, fh);
+        fieldSize = int2(fw, fh);
+        float levelHere = vehicleLevel(int2((float2(p) + 0.5) * float2(fieldSize) / float2(osz)), fieldSize).x;
+        zone = levelHere > 0.435 && levelHere < 0.47 ? 1.0 :
+            (levelHere > 0.25 && levelHere < 0.39 ? saturate((levelHere - 0.26) / 0.12) : 0.0);
+        // Where the car hid the road, use the nearest valid road motion below.
+        [branch] if (hole && zone > 0.0)
+        {
+            int stepY = int(max(1u, rsz.y / 270u));
+            [loop] for (int k = 1; k <= 64 && r.y + k * stepY < int(rsz.y); ++k)
+            {
+                int2 below = r + int2(0, k * stepY);
+                if (keys[uint(below.y) * rsz.x + uint(below.x)] != 0u)
+                {
+                    v.xy = lvl[0][below].xy;
+                    break;
+                }
+            }
+        }
+    }
     // A gap because B's part has left the frame, not because something covers it (at speed: a line and a box along the
     // bottom and right): B's own motion continued past the frame edge, followed back to the last place inside the frame.
     bool offB = false;
@@ -514,6 +577,40 @@ bool near_edge(bool inA_, int2 q, float zP)
             o.rgb = lerp(o.rgb, lerp(a0.rgb, b0.rgb, t), weight);
         }
     }
+    float fade = 0.0;
+    if ((flags & (F_FADE | F_NOEDGE)) == F_FADE)
+    {
+        float2 motion = abs(m) * max(t, 1.0 - t);
+        float2 margin = min(c, lim - c) - motion;
+        float2 edges = 1.0 - smoothstep(0.0, clamp(2.0 * motion, 0.001, 128.0), margin);
+        fade = max(edges.x, edges.y);
+    }
+    [branch] if ((flags & F_VEHICLE) != 0u && !text_here && !thin && inA && inB)
+    {
+        float prev = carCoverage(qA / lim, fieldSize, true);
+        float curr = carCoverage(qB / lim, fieldSize, false);
+        float onlyPrev = prev * (1.0 - curr);
+        float onlyCurr = curr * (1.0 - prev);
+        // Reject car colour in the frame that covered the revealed road.
+        o.rgb = lerp(lerp(o.rgb, cB.rgb, onlyPrev), cA.rgb, onlyCurr);
+        [branch] if (zone > 0.0 && fade == 0.0 && (flags & F_NOSHADE) == 0u)
+        {
+            // At 2x t is 1/2. For 3x and above, sample each real frame at
+            // the shadow's corresponding zoom instead of assuming a midpoint.
+            float scaleA = pow(max(vehicleZoom, 0.9), -t);
+            float2 center = 0.5 * lim;
+            float2 offset = (c - center) * scaleA;
+            float3 hereA = bilinear(frameA, center + offset).rgb;
+            float3 hereB = bilinear(frameB, center + offset * vehicleZoom).rgb;
+            float validA = lerp(lerp(visA ? 1.0 : 0.0, 0.0, onlyPrev), 1.0, onlyCurr);
+            float validB = lerp(lerp(visB ? 1.0 : 0.0, 1.0, onlyPrev), 0.0, onlyCurr);
+            float3 both = lerp(o.rgb, lerp(hereA, hereB, t), shadowDisagreement(cA.rgb, cB.rgb) * zone);
+            float3 justA = lerp(o.rgb, hereA, shadowDisagreement(cA.rgb, hereA) * zone);
+            float3 justB = lerp(o.rgb, hereB, shadowDisagreement(cB.rgb, hereB) * zone);
+            o.rgb = lerp(lerp(o.rgb, justA, validA), lerp(justB, both, validA), validB);
+        }
+    }
+    o.rgb = lerp(o.rgb, b0.rgb, fade);
     outImg[p] = out_of(o.rgb, b0.a);
 }
 #elif PASS == 8 // FSR 2x only. Reject unsupported copies of high-contrast detail.

@@ -3005,6 +3005,9 @@ impl State {
         let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) else {
             return false;
         };
+        if skip_lamp_lens(p) {
+            return false;
+        }
         if p.compute || p.mesh != mesh {
             once!(mesh, "draw: a draw or mesh dispatch with another kind of pipeline is dropped");
             return false;
@@ -3021,6 +3024,12 @@ impl State {
             return false;
         }
         self.targets_used(list);
+        if crate::fsr_reactive::enabled() && let Some(&target) = self.targets.first() {
+            crate::fsr_reactive::before_target_draw(list, target as This, p);
+        }
+        if self.depth != 0 && self.depth_state != DEPTH_READ && self.targets.is_empty() {
+            list.local_shadow.drawn(list, self.depth, p);
+        }
         #[cfg(feature = "diagnostics")]
         {
             use std::hash::{Hash, Hasher};
@@ -7866,4 +7875,35 @@ mod table_word_tests {
         // A table containing only shift-0 slots and BYTES_IN_HEAP words reports no packed shifts.
         assert!(!has_packed_shift(&[0, 123, 999_999, heap_word]));
     }
+}
+
+/// The alpha prepass pixel program of car lamp lenses (PS_AlphaPrepass, `3f1c61d954b46f31`): on
+/// AMD cards its draws are optionally skipped ([`lens_prepass_left_out`]), which takes away
+/// the "TV static" sparkle on head and tail lamp lenses there (the lens itself is drawn by other
+/// programs and stays). From clancy-larp (751ec93, GPL-3.0-or-later). Provisional, until the program's translation is fixed on AMD.
+const AMD_LENS_PREPASS: &str = "3f1c61d954b46f31";
+
+fn lens_prepass_left_out(is_amd: bool, asked: Option<&str>) -> bool {
+    is_amd && asked.is_some_and(|v| v.trim() == "1")
+}
+
+#[test]
+fn the_lens_prepass_is_left_out_on_amd_only_when_requested() {
+    assert!(!lens_prepass_left_out(true, None));
+    assert!(lens_prepass_left_out(true, Some("1")));
+    assert!(!lens_prepass_left_out(true, Some("")));
+    assert!(!lens_prepass_left_out(true, Some("0")));
+    assert!(!lens_prepass_left_out(true, Some(" off ")));
+    assert!(!lens_prepass_left_out(false, None));
+    assert!(!lens_prepass_left_out(false, Some("1")));
+}
+
+// KXR keeps the PSO in its compile-all set. Only filter the matching draw.
+fn skip_lamp_lens(p: &HostPipeline) -> bool {
+    static SKIP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let skip = *SKIP.get_or_init(|| lens_prepass_left_out(
+        crate::host::host().is_some_and(|h| h.is_amd()),
+        std::env::var("LARP_AMD_SKIP_LENS_PREPASS").ok().as_deref(),
+    ));
+    skip && p.stages.iter().any(|s| s.shader.stage == "pixel" && s.shader.hash == AMD_LENS_PREPASS)
 }

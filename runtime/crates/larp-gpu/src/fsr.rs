@@ -477,7 +477,32 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 if sr.as_mut().is_some_and(|session| session.take_reset()) {
                     d.reset = 1;
                 }
+                let prepared_reactive = if crate::fsr_reactive::enabled() && runtime.library == ffx::Library::Amd && host[4].is_none() {
+                    if let Some(host_color) = host[0] {
+                        crate::fsr_reactive::generate(
+                            list,
+                            api,
+                            &mut context,
+                            ctx_flags,
+                            host_color,
+                            d.resources[0],
+                            title.render,
+                        )
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                if let Some(ref mask) = prepared_reactive {
+                    d.resources[4] = ffx::resource(&mask.texture, ffx::STATE_COMPUTE_READ);
+                }
+                // SAFETY: the runtime's context, an open host list and live
+                // host resources.
                 result = Some(unsafe { (api.dispatch)(&mut *context, &d.header) });
+                if let Some(mask) = prepared_reactive {
+                    crate::fsr_reactive::finish(list, mask);
+                }
             }
         } else {
             SKIPPED.fetch_add(1, Relaxed);

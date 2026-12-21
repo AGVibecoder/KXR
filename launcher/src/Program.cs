@@ -1,7 +1,4 @@
 ﻿using System.Text.RegularExpressions;
-// Kestrel launcher: a borderless window holding one WebView2 page (ui\),
-// served from this exe's resources. The page asks, this file does:
-// settings, presets, mods, and starting the game.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -14,7 +11,7 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
-using Microsoft.Web.WebView2.Core;
+
 
 namespace KestrelLauncher
 {
@@ -30,25 +27,9 @@ namespace KestrelLauncher
         {
             try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
             string appDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-            string missing = MissingComponents(appDir);
-            if (missing != null) {
-                MessageBox.Show(missing, "KXR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
             RunLauncher(appDir);
         }
 
-        internal static string MissingComponents(string appDir)
-        {
-            foreach (string file in new[] { "Microsoft.Web.WebView2.Core.dll", "WebView2Loader.dll" }) {
-                if (!File.Exists(Path.Combine(appDir, file)))
-                    return "KXR cannot open because " + file + " is missing.\n\nRun KXR Setup again to restore the missing files.";
-            }
-            return null;
-        }
-
-        // Keep WebView types out of the startup check on incomplete installations.
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         private static void RunLauncher(string appDir)
         {
             bool first;
@@ -57,6 +38,13 @@ namespace KestrelLauncher
                 if (!first) { PostMessage(new IntPtr(0xffff), ShowMessage, IntPtr.Zero, IntPtr.Zero); return; }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                try { Portable.Prepare(appDir); }
+                catch (Exception ex) {
+                    MessageBox.Show("KXR could not finish preparing the portable files.\n\n" + ex.Message +
+                        "\n\nExtract the full ZIP into a new writable folder and run KXR.exe again.", "KXR",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
                 var screen = Screen.PrimaryScreen.Bounds;
                 var st = new Store(appDir);
                 st.Load(screen.Width, screen.Height);
@@ -68,22 +56,17 @@ namespace KestrelLauncher
     internal sealed partial class MainForm : Form
     {
         private readonly Store _st;
-        private CoreWebView2Environment _env;
-        private CoreWebView2Controller _ctl;
-        private CoreWebView2 _web;
-        private readonly JavaScriptSerializer _json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        private PlayerView _view;
         private Process _game;
         private bool _building;
         private DateTime _started;
         private System.Windows.Forms.Timer _watch;
         private string _gpu = "";
         private string _update;
-        private const string Host = "https://kestrel.local/";
-
         public MainForm(Store st)
         {
             _st = st;
-            Text = "KXR v1.1";
+            Text = Brand.Name + " " + Brand.Version;
             BackColor = Color.FromArgb(10, 9, 13);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.Sizable;
@@ -139,9 +122,14 @@ namespace KestrelLauncher
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            // CreateGraphics can create the handle in the constructor, before
-            // a message loop exists. Start WebView only on the running UI loop.
-            BeginInvoke(new Action(InitWeb));
+            BeginInvoke(new Action(() => {
+                if (IsDisposed || _view != null) return;
+                _view = new PlayerView(this, _st);
+                var host = new System.Windows.Forms.Integration.ElementHost { Dock = DockStyle.Fill, Child = _view };
+                Controls.Add(host);
+                PushState();
+                if (_update != null) SendUpdate();
+            }));
         }
 
         protected override void WndProc(ref Message m)
@@ -173,19 +161,6 @@ namespace KestrelLauncher
             SetForegroundWindow(Handle);
         }
 
-        protected override void OnResize(EventArgs e)
-        {
-            base.OnResize(e);
-            if (_ctl != null) _ctl.Bounds = ClientRectangle;
-            if (_web != null) Send("win", new Dictionary<string, object> { { "max", IsZoomed(Handle) } });
-        }
-
-        protected override void OnMove(EventArgs e)
-        {
-            base.OnMove(e);
-            if (_ctl != null) _ctl.NotifyParentWindowPositionChanged();
-        }
-
         private void WindowAction(string a, string d)
         {
             const int WM_NCLBUTTONDOWN = 0xA1;
@@ -209,95 +184,9 @@ namespace KestrelLauncher
 
         // ---------------------------------------------------------------- web view
 
-        private async void InitWeb()
-        {
-            try
-            {
-                var options = new CoreWebView2EnvironmentOptions("--disable-features=msEdgeTranslate --disable-background-networking");
-                string profile = Path.Combine(_st.AppDir, "cache", "launcher-ui");
-                Directory.CreateDirectory(profile);
-                _env = await CoreWebView2Environment.CreateAsync(null, profile, options);
-                if (IsDisposed || Disposing) return;
-                _ctl = await _env.CreateCoreWebView2ControllerAsync(Handle);
-                if (IsDisposed || Disposing) { _ctl.Close(); return; }
-                _ctl.DefaultBackgroundColor = BackColor;
-                _ctl.Bounds = ClientRectangle;
-                _web = _ctl.CoreWebView2;
-                var s = _web.Settings;
-                bool dev = Environment.GetEnvironmentVariable("KESTREL_LAUNCHER_DEVTOOLS") == "1";
-                s.AreDevToolsEnabled = dev;
-                s.AreDefaultContextMenusEnabled = dev;
-                s.AreBrowserAcceleratorKeysEnabled = dev;
-                s.IsStatusBarEnabled = false;
-                s.IsZoomControlEnabled = false;
-                s.IsPinchZoomEnabled = false;
-                s.IsSwipeNavigationEnabled = false;
-                s.IsGeneralAutofillEnabled = false;
-                s.IsPasswordAutosaveEnabled = false;
-                _web.AddWebResourceRequestedFilter(Host + "*", CoreWebView2WebResourceContext.All);
-                _web.WebResourceRequested += OnResource;
-                _web.WebMessageReceived += OnMessage;
-                _web.NewWindowRequested += (o, e) => { e.Handled = true; };
-                _web.NavigationStarting += (o, e) => { if (!e.Uri.StartsWith(Host, StringComparison.OrdinalIgnoreCase)) e.Cancel = true; };
-                _web.Navigate(Host + "index.html");
-            }
-            catch (WebView2RuntimeNotFoundException)
-            {
-                if (IsDisposed || Disposing) return;
-                if (MessageBox.Show("KXR needs the Microsoft Edge WebView2 Runtime.\n\nOpen the download page?",
-                    "KXR v1.1", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
-                    Shell("https://developer.microsoft.com/microsoft-edge/webview2/");
-                Close();
-            }
-            catch (Exception ex)
-            {
-                if (IsDisposed || Disposing) return;
-                try
-                {
-                    Directory.CreateDirectory(Path.Combine(_st.AppDir, "logs"));
-                    File.WriteAllText(Path.Combine(_st.AppDir, "logs", "launcher-error.txt"), ex.ToString());
-                }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-                MessageBox.Show("The launcher could not start its window.\n\n" + ex.Message, "KXR v1.1", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                Close();
-            }
-        }
-
-        private void OnResource(object sender, CoreWebView2WebResourceRequestedEventArgs e)
-        {
-            string path = new Uri(e.Request.Uri).AbsolutePath.TrimStart('/');
-            Stream body = null;
-            if (path.StartsWith("art/", StringComparison.OrdinalIgnoreCase))
-            {
-                // Optional backdrop pictures the player puts in <Kestrel>\art.
-                string name = Path.GetFileName(Uri.UnescapeDataString(path.Substring(4)));
-                string file = Path.Combine(_st.AppDir, "art", name);
-                if (IsPicture(name) && File.Exists(file)) body = new MemoryStream(File.ReadAllBytes(file));
-            }
-            else
-            {
-                body = typeof(MainForm).Assembly.GetManifestResourceStream("ui/" + path);
-            }
-            string type = path.EndsWith(".html") ? "text/html; charset=utf-8" : path.EndsWith(".css") ? "text/css; charset=utf-8" :
-                path.EndsWith(".js") ? "text/javascript; charset=utf-8" : path.EndsWith(".png") ? "image/png" :
-                path.EndsWith(".svg") ? "image/svg+xml" : path.EndsWith(".webp") ? "image/webp" : "image/jpeg";
-            e.Response = body == null
-                ? _env.CreateWebResourceResponse(null, 404, "Not Found", "")
-                : _env.CreateWebResourceResponse(body, 200, "OK", "Content-Type: " + type + "\r\nCache-Control: no-store");
-        }
-
-        private static bool IsPicture(string name)
-        {
-            string ext = Path.GetExtension(name).ToLowerInvariant();
-            return ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".webp";
-        }
-
         private void Send(string type, object data)
         {
-            if (_web == null) return;
-            var msg = new Dictionary<string, object> { { "t", type }, { "d", data } };
-            _web.PostWebMessageAsJson(_json.Serialize(msg));
+            if (_view != null && !IsDisposed) _view.Notify(type, data);
         }
 
         private void Toast(string text, string kind)
@@ -311,17 +200,15 @@ namespace KestrelLauncher
             return d != null && d.TryGetValue(key, out v) && v != null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : "";
         }
 
-        private void OnMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        internal void Command(string action, params string[] args)
         {
-            Dictionary<string, object> m;
-            try { m = _json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson); }
-            catch (ArgumentException) { return; }
+            var m = new Dictionary<string, object> { { "t", action } };
+            for (int i = 0; i + 1 < args.Length; i += 2) m[args[i]] = args[i + 1];
             string t = Str(m, "t");
             try
             {
                 switch (t)
                 {
-                    case "ready": PushState(); Send("win", new Dictionary<string, object> { { "max", IsZoomed(Handle) } }); if (_update != null) SendUpdate(); break;
                     case "win": WindowAction(Str(m, "a"), Str(m, "d")); break;
                     case "set":
                         string key = Str(m, "k");
@@ -375,12 +262,6 @@ namespace KestrelLauncher
                     case "buildCache": Play(true); break;
                     case "open": Open(Str(m, "what")); break;
                     case "modsAdd": AddModsDialog(); break;
-                    case "modsDrop":
-                        var files = new List<string>();
-                        if (e.AdditionalObjects != null)
-                            foreach (var o in e.AdditionalObjects) { var f = o as CoreWebView2File; if (f != null) files.Add(f.Path); }
-                        InstallMods(files);
-                        break;
                     case "modToggle": Report(Mods.Toggle(_st, Str(m, "file"), Str(m, "on") == "True" || Str(m, "on") == "true")); PushState(); break;
                     case "modRemove": Report(Mods.Remove(_st, Str(m, "file"))); PushState(); break;
                     case "importSaves": ImportSaves(); break;
@@ -400,66 +281,21 @@ namespace KestrelLauncher
 
         private void Report(string error) { if (error != null) Toast(error, "error"); }
 
-        // ---------------------------------------------------------------- state for the page
+        internal void AddDroppedFiles(string[] files)
+        {
+            try { InstallMods(files.ToList()); }
+            catch (Exception ex) { Toast(ex.Message, "error"); }
+        }
+
+        internal string Adapter { get { return _gpu; } }
+        internal bool Running { get { return GameRunning(); } }
+        internal bool Preparing { get { return _building; } }
+        internal bool Benchmarking { get { return _bench != null; } }
+        internal bool StorageBusy { get { return _storageBusy; } }
 
         private void PushState()
         {
-            var schema = new List<object>();
-            foreach (var o in Opts.ByKey.Values)
-            {
-                var item = new Dictionary<string, object>();
-                item["k"] = o.Key;
-                item["l"] = o.Label;
-                item["h"] = o.Help ?? "";
-                item["kind"] = o.Kind.ToString().ToLowerInvariant();
-                item["def"] = o.Default ?? "";
-                if (o.Choices != null) item["c"] = o.Choices
-                    .Select(c => new object[] { _st.ChoiceLabel(o, c), c.Value }).ToArray();
-                schema.Add(item);
-            }
-            var files = _st.GameFiles();
-            int ow, oh;
-            _st.OutputSize(out ow, out oh);
-            var screen = Screen.FromHandle(Handle).Bounds;
-            var state = new Dictionary<string, object>();
-            state["version"] = LocalVersion();
-            state["values"] = _st.Snapshot();
-            state["easy"] = Easy.Sections.Select(section => new {
-                t = section[0], keys = section.Skip(1).ToArray()
-            }).ToArray();
-            state["easyLabels"] = Easy.Sections.SelectMany(s => s.Skip(1)).ToDictionary(k => k, Easy.Label);
-            state["schema"] = schema;
-            state["menuKeys"] = Store.MenuKeys(_gpu);
-            state["preset"] = new Dictionary<string, object> {
-                { "inGame", _st.InGameActive() },
-                { "highFps", _st.HighFpsActive() },
-                { "recommended", _st.RecommendedActive() },
-                { "console", _st.ConsoleActive() },
-                { "custom", _st.CustomPresets() }, { "activeCustom", _st.ActiveCustomPreset() } };
-            state["game"] = new Dictionary<string, object> {
-                { "dir", _st.GameDir }, { "exe", files[0] }, { "appdata", files[1] }, { "ttdb", files[2] }, { "shaders", files[3] }, { "manifest", files[4] },
-                { "runtime", _st.RuntimeOk }, { "ok", _st.GameFolderOk() } };
-            state["mods"] = new Dictionary<string, object> {
-                { "list", Mods.List(_st) }, { "dir", Mods.Dir(_st) }, { "elsewhere", Mods.Elsewhere(_st) } };
-            state["running"] = GameRunning();
-            state["building"] = _building;
-            state["bench"] = new Dictionary<string, object> {
-                { "available", Bench.Available(_st) }, { "running", _bench != null }, { "history", Bench.History(_st, 5) } };
-            state["screen"] = screen.Width + "x" + screen.Height;
-            state["output"] = ow + "x" + oh;
-            state["gpu"] = _gpu;
-            state["firstRun"] = _st.Get("setup_done") != "1";
-            state["advanced"] = Advanced.Categories(_gpu);
-            state["atlas"] = Opts.AtlasKeys;
-            var art = new List<string>();
-            try
-            {
-                string artDir = Path.Combine(_st.AppDir, "art");
-                if (Directory.Exists(artDir)) art = Directory.GetFiles(artDir).Select(Path.GetFileName).Where(IsPicture).OrderBy(n => n).Take(24).ToList();
-            }
-            catch (IOException) { }
-            state["art"] = art;
-            Send("state", state);
+            if (_view != null && !IsDisposed) _view.RefreshPage();
         }
 
         private string LocalVersion()
@@ -526,7 +362,7 @@ namespace KestrelLauncher
                 Send("updateChecked", null);
                 if (failed) Toast("Could not reach GitHub. Check your connection and try again.", "error");
                 else if (String.IsNullOrEmpty(tag)) Toast("No public stable KXR release is available yet.", "info");
-                else if (newer) Toast("KXR " + tag + " is out. Click the update chip at the top to get it.", "ok");
+                else if (newer) Toast("KXR " + tag + " is out. Use the update button on Play to get it.", "ok");
                 else Toast("KXR " + Brand.Version + " is up to date.", "info");
             });
         }

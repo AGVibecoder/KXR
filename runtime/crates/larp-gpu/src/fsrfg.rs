@@ -96,6 +96,15 @@ struct Configure {
     frame: u64,
 }
 
+/// `ffxConfigureDescFrameGenerationRegisterDistortionFieldResource`.
+#[repr(C)]
+struct RegisterDistortion {
+    header: Header,
+    resource: Resource,
+}
+
+const REGISTER_DISTORTION: u64 = 0x0002_0008;
+
 /// `ffxDispatchDescFrameGenerationPrepareV2`.
 #[repr(C)]
 struct Prepare {
@@ -153,6 +162,8 @@ struct MemoryQuery {
 const _: () = {
     assert!(std::mem::size_of::<Resource>() == 48);
     assert!(std::mem::size_of::<CreateDesc>() == 40);
+    assert!(std::mem::size_of::<RegisterDistortion>() == 64);
+    assert!(std::mem::offset_of!(RegisterDistortion, resource) == 16);
     assert!(std::mem::size_of::<Configure>() == 144);
     assert!(std::mem::size_of::<Prepare>() == 232);
     assert!(std::mem::size_of::<Generate>() == 312);
@@ -186,6 +197,7 @@ fn hdr(picture: DXGI_FORMAT) -> bool {
 
 /// A frame generation context of the runtime's.
 pub(crate) struct Context {
+    pub(crate) patched: crate::fgcar::swap::Passes,
     /// The runtime that made it.
     library: ffx::Library,
     handle: ffx::Context,
@@ -219,6 +231,7 @@ impl Drop for Context {
 
 /// What one generation is given.
 pub(crate) struct Frame<'a> {
+    pub distortion: Option<&'a ID3D12Resource>,
     /// The swap chain the pictures are shown on.
     pub swap_chain: *mut c_void,
     /// Our copies of the frame's depth and motion vectors, in the state of
@@ -277,10 +290,20 @@ impl Context {
             max_render: render,
             format: ffx::surface_format(format),
         };
-        let mut handle: ffx::Context = std::ptr::null_mut();
-        // SAFETY: a chain of descriptions that live until the call returns;
-        // no allocation callbacks.
-        let result = unsafe { (api.create)(&mut handle, &mut desc.header, std::ptr::null()) };
+        let mut make = || {
+            let mut handle: ffx::Context = std::ptr::null_mut();
+            // SAFETY: descriptors remain live until the call returns.
+            let result = unsafe { (api.create)(&mut handle, &mut desc.header, std::ptr::null()) };
+            (result, handle)
+        };
+        // The runtime makes its pipelines in this call.
+        let wanted = crate::fgcar::wanted();
+        let host = crate::host::host().filter(|_| library == ffx::Library::Amd && wanted.any());
+        let (made, swapped) = match host {
+            Some(host) => crate::fgcar::swap::creating(&host.device, flags & DEPTH_INVERTED != 0, wanted, make),
+            None => (make(), Default::default()),
+        };
+        let (result, mut handle) = made;
         if result != OK || handle.is_null() {
             return Err(format!("the context could not be made (FidelityFX {result})"));
         }
@@ -293,7 +316,15 @@ impl Context {
         let mut query = MemoryQuery { header: Header::new(ffx::QUERY_FRAMEGENERATION_GPU_MEMORY_USAGE), usage: &mut usage };
         // SAFETY: a context the runtime made; it writes the usage.
         let memory = if unsafe { (api.query)(&mut handle, &mut query.header) } == OK { usage.total } else { 0 };
-        Ok(Context { library, handle, next: AtomicU64::new(0), provider, memory })
+        if host.is_some() {
+            let shadow = crate::fgcar::shadow_on();
+            if swapped.interpolation && (swapped.disocclusion || !wanted.car) {
+                tracing::info!(provider, ?wanted, shadow, "FSR frame generation fixes: AMD's passes swapped for ours");
+            } else {
+                tracing::warn!(provider, ?wanted, ?swapped, "FSR frame generation fixes: AMD's passes not found; off");
+            }
+        }
+        Ok(Context { library, handle, next: AtomicU64::new(0), provider, memory, patched: swapped })
     }
 
     /// Records the generation of the frame before `f`'s picture on `list`;
@@ -310,7 +341,11 @@ impl Context {
         let frame = self.next.fetch_add(1, Relaxed);
         let rect = [0, 0, f.size[0] as i32, f.size[1] as i32];
         let mut handle = self.handle;
-        let configure = Configure {
+        let mut distortion = f.distortion.map(|field| RegisterDistortion {
+            header: Header::new(REGISTER_DISTORTION),
+            resource: ffx::resource(field, ffx::STATE_COMPUTE_READ),
+        });
+        let mut configure = Configure {
             header: Header::new(ffx::CONFIGURE_FRAMEGENERATION),
             swap_chain: f.swap_chain,
             present_callback: std::ptr::null(),
@@ -325,6 +360,9 @@ impl Context {
             rect,
             frame,
         };
+        if let Some(d) = &mut distortion {
+            configure.header.next = &mut d.header;
+        }
         // SAFETY: a context the runtime made and a description that lives
         // until the call returns.
         let result = unsafe { (api.configure)(&mut handle, &configure.header) };

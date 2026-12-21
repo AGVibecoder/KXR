@@ -56,7 +56,7 @@ namespace KestrelLauncher
                     env[key] = line.Substring(at + 1);
             }
             string cache = CacheStorage.Current(st.AppDir);
-            env["LARP_BUILD_NAME"] = "KXR v1.1";
+            env["LARP_BUILD_NAME"] = Brand.Name + " " + Brand.Version;
             env["LARP_SHADER_REPLACE"] = Path.Combine(st.BinDir, "shader-replace");
             env["LARP_DEFER_LISTS"] = "auto";
             env["KXR37_BUFFER_SUBMIT"] = "1";
@@ -102,6 +102,11 @@ namespace KestrelLauncher
             env.Remove("LARP_MVFG_TARGET_FPS");
             env.Remove("LARP_MVFG_AUTO_STRENGTH");
             env.Remove("LARP_SATURATION");
+            // Both effects are selected before rendering, including during preparation.
+            env.Remove("LARP_VIGNETTE");
+            env.Remove("LARP_DOF");
+            if (st.Get("vignette") != Opts.InGame) env["LARP_VIGNETTE"] = st.Get("vignette");
+            if (st.Get("depth_of_field") != Opts.InGame) env["LARP_DOF"] = st.Get("depth_of_field");
             bool optiFsr = !preloadOnly && st.Get("upscaler") == "optiscaler" && st.Get("frame_generation") == "2x";
             if (optiFsr) {
                 env.Remove("LARP_NO_FRAME_GEN");
@@ -150,6 +155,12 @@ namespace KestrelLauncher
             string aniso = st.Get("aniso_16");
             if (aniso == "1") env["LARP_ANISO_16"] = "1";
             else if (aniso == "2" || aniso == "4" || aniso == "8") env["LARP_ANISO_LEVEL"] = aniso;
+            option("tree_mesh_range", "TREE_LOD_SCALE");
+            option("sun_atlas", "SUN_SHADOW_QUALITY");
+            if (st.Get("base_quality_profile") != "default") option("base_quality_profile", "CONSOLE_PRESET");
+            else env.Remove("LARP_CONSOLE_PRESET");
+            option("phone_exposure", "PHONE_EXPOSURE_FIX");
+            option("ds_touchpad", "DS_TOUCHPAD");
             option("hair_shadows", "HAIR_TILE_SHADOWS");
             if (st.Get("controls") != "auto") option("controls", "CONTROLS");
             option("prompts", "PROMPTS");
@@ -175,7 +186,7 @@ namespace KestrelLauncher
             }
         }
 
-        private static string RuntimeDigest(string path)
+        internal static string RuntimeDigest(string path)
         {
             using (var sha = System.Security.Cryptography.SHA256.Create())
             using (var stream = File.OpenRead(path))

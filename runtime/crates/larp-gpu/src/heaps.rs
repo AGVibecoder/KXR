@@ -847,3 +847,54 @@ mod tests {
         }
     }
 }
+
+// Adapted from the handoff's pause reclaim. KXR has no budget loan.
+// A denied allocation only signals the worker. Never release a heap
+// or query the driver while holding the title's streaming locks.
+static RECLAIM: std::sync::OnceLock<Option<std::sync::mpsc::SyncSender<()>>> = std::sync::OnceLock::new();
+
+pub(crate) fn init_reclaim() {
+    RECLAIM.get_or_init(|| {
+        if !std::env::var("LARP_STREAM_PAUSE_RECLAIM").is_ok_and(|v| v.trim() == "1") {
+            return None;
+        }
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        let work = move || {
+            while rx.recv().is_ok() {
+                let Some(f) = crate::cardmem::figures() else { continue };
+                if f.used < f.target() { continue; }
+                let released = take_idle_card(&mut pools()[Kind::Card as usize].heaps);
+                if let Some(heap) = released {
+                    crate::hostmem::heap_of_pieces_gone(crate::hostmem::Place::Card, HEAP);
+                    COUNT[3].fetch_add(1, Ordering::Relaxed);
+                    drop(heap);
+                    tracing::info!("stream reclaim: returned an empty card heap under memory pressure");
+                }
+            }
+        };
+        match std::thread::Builder::new().name("KXR stream reclaim".into()).spawn(work) {
+            Ok(_) => { tracing::info!("stream reclaim: idle card heap recovery enabled"); Some(tx) }
+            Err(error) => { tracing::warn!(%error, "stream reclaim worker unavailable"); None }
+        }
+    });
+}
+
+pub(crate) fn request_reclaim() {
+    if let Some(Some(tx)) = RECLAIM.get() {
+        let _ = tx.try_send(());
+    }
+}
+
+fn take_idle_card<T>(slots: &mut [Option<Heap<T>>]) -> Option<Heap<T>> {
+    slots.iter_mut().find(|h| h.as_ref().is_some_and(Heap::empty))?.take()
+}
+
+#[cfg(test)]
+#[test]
+fn pressure_releases_only_completely_free_slots_and_keeps_indices() {
+    let make = |free_bytes| Some(Heap { heap: (), free: BTreeMap::new(), free_bytes });
+    let mut slots = [make(HEAP - STEP), None, make(HEAP), make(0)];
+    assert!(take_idle_card(&mut slots).is_some());
+    assert!(slots[0].is_some() && slots[2].is_none() && slots[3].is_some());
+    assert!(take_idle_card(&mut slots).is_none());
+}

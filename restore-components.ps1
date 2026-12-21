@@ -9,7 +9,7 @@ $files=foreach($line in Get-Content -LiteralPath "$PSScriptRoot\components.sha25
     $expected=$Matches[1]
     if($path.Contains('..') -or [IO.Path]::IsPathRooted($path)){throw 'Invalid file path'}
     $file=Join-Path $installedPath $path
-    if((Get-FileHash -LiteralPath $file).Hash -ne $expected){throw "Unexpected file content in $path. Use a fresh 4.0 installation."}
+    if((Get-FileHash -LiteralPath $file).Hash -ne $expected){throw "Unexpected file content in $path. Use a clean installation with the matching libraries."}
     $path
 }
 foreach($entry in $files){

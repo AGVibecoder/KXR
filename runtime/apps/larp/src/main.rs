@@ -13,6 +13,12 @@ mod hooks;
 mod host_name;
 mod hud_virtual;
 mod inspect;
+mod jobpool;
+mod tree_lod;
+mod shadows;
+mod phone_exposure;
+mod console_preset;
+mod dpi;
 mod mips;
 mod mods;
 #[cfg(windows)]
@@ -191,6 +197,7 @@ fn parse_budget_mb(value: &str) -> Result<u64, String> {
 }
 
 fn main() -> Result<()> {
+    dpi::declare();
     agility::choose();
     larp_core::logging::init();
     larp_tracy::thread_name("larp-main");

@@ -35,6 +35,8 @@ use larp_formats::bcpack::{self, Tables};
 use larp_gpu::mips::Destination;
 
 mod destinations;
+mod prefetch;
+mod inflate_cache;
 mod stats;
 mod store;
 
@@ -159,7 +161,9 @@ extern "system" fn open_file(_: Factory, path: *const u16, iid: *const Guid, out
     let seeks = seek_penalty(&file);
     tracing::debug!(path = name, iid = iid_text(iid), seek_penalty = ?seeks, "dstorage: file opened");
     let id = store::FileId::of(&name, &file);
-    let file = Instance::create(Object::new("dstorage file", &FILE_VTABLE), File::new(file, seeks, id));
+    let mut opened = File::new(file, seeks, id);
+    if prefetch::active() { opened.path = Some(name.into_boxed_str()); }
+    let file = Instance::create(Object::new("dstorage file", &FILE_VTABLE), opened);
     put(out, file)
 }
 
@@ -292,6 +296,8 @@ static FACTORY_VTABLE: Methods<16> = Methods([
 // Files.
 
 struct File {
+    generation: u64,
+    path: Option<Box<str>>,
     file: std::fs::File,
     /// Handles the workers read through, reopened from `file` and given
     /// back after each read. A synchronous handle runs one read at a time,
@@ -310,7 +316,8 @@ impl File {
     /// `seeks`: whether the drive under `file` pays for seeks (`None`: the
     /// host can't tell). Reads go side by side only where it's known not to.
     fn new(file: std::fs::File, seeks: Option<bool>, id: Option<store::FileId>) -> Self {
-        File { file, readers: Mutex::new(Vec::new()), no_readers: AtomicBool::new(seeks != Some(false)), id }
+        static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        File { file, generation: GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed), path: None, readers: Mutex::new(Vec::new()), no_readers: AtomicBool::new(seeks != Some(false)), id }
     }
 
     /// A handle of its own for one read: a returned one, else `file`
@@ -647,11 +654,11 @@ impl Scheduler {
 /// Keeps BCPack requests' decoded bytes in `dir` (a folder of the cache)
 /// across runs ([`store`]).
 pub fn use_cache(dir: std::path::PathBuf) {
+    prefetch::start(dir.clone());
     store::open(dir);
 }
 
 /// Requests waiting for a worker and running, over every queue.
-#[cfg(feature = "diagnostics")]
 fn depth_now() -> (usize, usize) {
     let Some(scheduler) = scheduler() else {
         return (0, 0);
@@ -1347,6 +1354,18 @@ fn execute(request: &Request, into: Option<&Destination>, scratch: &mut ReadScra
         .map(|()| Served::Plain)
         .map_err(|hr| fail(hr, "copying"));
     }
+    // Plain zlib from a file: the working set of inflated reads.
+    if let Some(result) = inflate_cache::serve(request, scratch) {
+        let data = result?;
+        let n = data.len().min(size);
+        stats::timed(Phase::Write, || {
+            into_destination(request, into, size, |out| {
+                out[..n].copy_from_slice(&data[..n]);
+                Ok(n)
+            })
+        })?;
+        return Ok(Served::Decoded);
+    }
     let tables = if bc != 0 { Some(bcpack_tables()?) } else { None };
     // The store: a BCPack request from a file it holds is written from
     // there, through the same destination path as a decode.
@@ -1394,6 +1413,13 @@ fn execute(request: &Request, into: Option<&Destination>, scratch: &mut ReadScra
 }
 
 /// The store's name for a request's file (none for a memory source).
+fn source_file(request: &Request) -> Option<&File> {
+    let file = request.file_source()?;
+    // SAFETY: production requests borrow the file owned by `QueuedRequest`
+    // until the worker completes the read.
+    Some(&unsafe { &*file }.state)
+}
+
 fn file_id(request: &Request) -> Option<&store::FileId> {
     if request.options & MEMORY_SOURCE != 0 {
         return None;
@@ -1442,9 +1468,9 @@ fn inflate(source: &[u8], out: &mut [u8]) -> Result<usize, HRESULT> {
     stats::timed(Phase::Inflate, || {
         static MODE: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
         let mode = *MODE.get_or_init(|| {
-            let mode = match std::env::var("KXR37_INFLATE").as_deref() {
+            let mode = match std::env::var("KXR37_INFLATE").or_else(|_| std::env::var("LARP_INFLATE")).as_deref() {
                 Ok("verify") => 1,
-                Ok("fast") => 2,
+                Ok("fast" | "libdeflate") => 2,
                 _ => 0,
             };
             tracing::info!(mode, "KXR inflate mode");
@@ -1636,6 +1662,9 @@ fn read_from(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
     // SAFETY: a file object we created; `QueuedRequest` holds a reference on
     // it until the request finishes.
     let state = &unsafe { &*request.source.cast::<Instance<File>>() }.state;
+    if let Some(name) = state.path.as_deref() {
+        prefetch::on_read(name, request.offset, out.len() as u64);
+    }
     let reader = state.reader();
     let file = reader.as_ref().unwrap_or(&state.file);
     let mut done = 0;
@@ -1808,12 +1837,7 @@ mod queue_tests {
         let path = std::env::temp_dir().join(format!("larp-dstorage-readers-{}", std::process::id()));
         let bytes: Vec<u8> = (0..64u8).collect();
         std::fs::write(&path, &bytes).unwrap();
-        let state = File {
-            file: std::fs::File::open(&path).unwrap(),
-            readers: Mutex::new(Vec::new()),
-            no_readers: AtomicBool::new(false),
-            id: None,
-        };
+        let state = File::new(std::fs::File::open(&path).unwrap(), Some(false), None);
         let (mut a, mut b) = (state.reader().unwrap(), state.reader().unwrap());
         let handles = [state.file.as_raw_handle(), a.as_raw_handle(), b.as_raw_handle()];
         assert!(handles[0] != handles[1] && handles[0] != handles[2] && handles[1] != handles[2]);
@@ -1888,12 +1912,7 @@ mod queue_tests {
         let path = std::env::temp_dir().join(format!("larp-dstorage-unshared-{}", std::process::id()));
         let bytes: Vec<u8> = (0..64u8).collect();
         std::fs::write(&path, &bytes).unwrap();
-        let state = File {
-            file: std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap(),
-            readers: Mutex::new(Vec::new()),
-            no_readers: AtomicBool::new(false),
-            id: None,
-        };
+        let state = File::new(std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap(), Some(false), None);
         assert!(state.reader().is_none());
         assert!(state.no_readers.load(Ordering::Relaxed));
 

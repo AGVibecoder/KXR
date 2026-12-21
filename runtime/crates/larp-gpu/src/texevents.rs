@@ -614,8 +614,11 @@ impl Hosted {
 
     /// The texture, made now if none needed it before (`by`: who asks; one
     /// that asks while another makes it waits for that one's). `None`:
-    /// the host had no memory for it, and has none at any later ask.
+    /// allocator startup is pending, or the host refused this texture.
     pub(crate) fn texture(&self, by: Maker) -> Option<&ID3D12Resource> {
+        if self.made.get().is_none() && retry_allocator_startup() && !crate::texheap::prepare(crate::host::host()?) {
+            return None;
+        }
         get_or_init_serialized(&self.made, &self.make_lock, || {
                 let _zone = larp_tracy::zone!("texture events: a host texture for the placement");
                 let host = crate::host::host()?;
@@ -912,7 +915,17 @@ unsafe impl Send for Late {}
 // SAFETY: as above.
 unsafe impl Sync for Late {}
 
+pub(crate) fn retry_allocator_startup() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        let enabled = std::env::var("LARP_TEXTURE_ALLOC_RETRY").is_ok_and(|v| v.trim() == "1");
+        if enabled { tracing::info!("texture events: retry allocator startup misses (LARP_TEXTURE_ALLOC_RETRY)"); }
+        enabled
+    })
+}
+
 enum Bytes {
+    Deferred(u64),
     /// Not read yet.
     Waiting,
     /// One thread is reading them.
@@ -923,6 +936,16 @@ enum Bytes {
     /// Their memory was released first: no copy, only the move to the
     /// shader-read state.
     Dropped,
+}
+
+impl Bytes {
+    fn pending_read(&self, submission: Option<u64>) -> bool {
+        match self {
+            Self::Waiting => true,
+            Self::Deferred(last) => submission.is_some_and(|number| number != *last),
+            _ => false,
+        }
+    }
 }
 
 impl Late {
@@ -939,13 +962,14 @@ impl Late {
 /// other reader (a drain then waits for it) or of no use any more.
 /// `by_drain`: a drain reads what the texture thread has not reached; the
 /// texture thread leaves an upload over the upload bound to the drain.
-fn read_late(late: &Late, by_drain: bool) {
+fn read_late(late: &Late, submission: Option<u64>) {
+    let by_drain = submission.is_some();
     {
         let mut state = late.state();
         while by_drain && matches!(*state, Bytes::Reading) {
             state = late.settled.wait(state).unwrap_or_else(|e| e.into_inner());
         }
-        if !matches!(*state, Bytes::Waiting) {
+        if !state.pending_read(submission) {
             return;
         }
         *state = Bytes::Reading;
@@ -968,6 +992,10 @@ fn read_late(late: &Late, by_drain: bool) {
     // thread, for nearly every one. One the host has no memory for has no
     // copy, and its entry leaves: its views read null.
     if late.hosted.texture(if by_drain { Maker::Drain } else { Maker::Thread }).is_none() {
+        if retry_allocator_startup() && !late.hosted.unmade() {
+            settle(submission.map_or(Bytes::Waiting, Bytes::Deferred));
+            return;
+        }
         if settle(Bytes::Read(None, 0)) {
             add(REFUSED, 1);
             let gone = with_registry(|r| {
@@ -1055,7 +1083,7 @@ fn send_late(late: &Arc<Late>) {
         let work = move || {
             crate::host::frame_thread();
             for late in receive {
-                read_late(&late, false);
+                read_late(&late, None);
             }
         };
         match std::thread::Builder::new().name("larp-textures".into()).spawn(work) {
@@ -2733,7 +2761,7 @@ fn release(start: u64, len: u64, why: usize) -> u64 {
                 match std::mem::replace(&mut *state, Bytes::Dropped) {
                     Bytes::Dropped => continue,
                     Bytes::Read(_, bytes) => freed += bytes,
-                    Bytes::Waiting | Bytes::Reading => {}
+                    Bytes::Waiting | Bytes::Reading | Bytes::Deferred(_) => {}
                 }
                 drop(state);
                 p.late.settled.notify_all();
@@ -3706,7 +3734,7 @@ pub(crate) struct Drained {
 /// What waits for the submission about to start (`Host::texture_send`):
 /// the uploads in event order, those that waited without bytes read and
 /// detiled now. None if nothing waits.
-pub(crate) fn take() -> Option<Drained> {
+pub(crate) fn take(submission: u64) -> Option<Drained> {
     let _zone = larp_tracy::zone!("texture events: take for a submission");
     #[cfg(feature = "diagnostics")]
     {
@@ -3723,23 +3751,32 @@ pub(crate) fn take() -> Option<Drained> {
     // Every upload that waits has its bytes before it leaves the queue,
     // where a release of its memory still finds it: the drain reads those
     // the texture thread has not reached, and waits for the one it is in.
+    let needs_read = |p: &Pending| {
+        let state = p.late.state();
+        state.pending_read(Some(submission)) || matches!(*state, Bytes::Reading)
+    };
     let (pending, mirrors, unbind) = loop {
         let unread: Vec<Arc<Late>> = with_queue(|q| {
-            let unread = |p: &&Pending| matches!(*p.late.state(), Bytes::Waiting | Bytes::Reading);
-            q.uploads.iter().filter(unread).map(|p| p.late.clone()).collect()
+            q.uploads.iter().filter(|p| needs_read(p)).map(|p| p.late.clone()).collect()
         });
         for late in &unread {
-            read_late(late, true);
+            read_late(late, Some(submission));
         }
         let taken = with_queue(|q| {
-            if q.uploads.iter().any(|p| matches!(*p.late.state(), Bytes::Waiting | Bytes::Reading)) {
+            if q.uploads.iter().any(needs_read) {
                 return None;
             }
-            if q.uploads.is_empty() && q.mirrors.is_empty() && q.unbind.is_empty() {
+            // Keep the entire batch ordered when allocator startup is pending.
+            let deferred = retry_allocator_startup()
+                && q.uploads.iter().any(|p| matches!(*p.late.state(), Bytes::Deferred(_)));
+            if (deferred || q.uploads.is_empty()) && q.mirrors.is_empty() && q.unbind.is_empty() {
                 return Some(None);
             }
-            q.bytes = 0;
-            Some(Some((std::mem::take(&mut q.uploads), std::mem::take(&mut q.mirrors), std::mem::take(&mut q.unbind))))
+            let pending = if deferred { Vec::new() } else {
+                q.bytes = 0;
+                std::mem::take(&mut q.uploads)
+            };
+            Some(Some((pending, std::mem::take(&mut q.mirrors), std::mem::take(&mut q.unbind))))
         });
         match taken {
             Some(taken) => break taken?,
@@ -5063,3 +5100,13 @@ mod precreate_tests {
         assert_eq!(state.0.get(), Some(&Some(42)));
     }
 }
+
+#[cfg(test)]
+#[test]
+    fn allocator_miss_retries_only_on_a_later_drain() {
+        assert!(Bytes::Waiting.pending_read(None));
+        assert!(!Bytes::Deferred(42).pending_read(None));
+        assert!(!Bytes::Deferred(42).pending_read(Some(42)));
+        assert!(Bytes::Deferred(42).pending_read(Some(43)));
+        assert!(!Bytes::Dropped.pending_read(Some(43)));
+    }

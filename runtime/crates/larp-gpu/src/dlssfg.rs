@@ -1409,6 +1409,7 @@ fn late_pacer_skips_only_superseded_generated_pictures() {
 /// Everything the presenting side has, under one lock: the thread that
 /// presents the title's frames and [`pacer`] take turns.
 struct Presenting {
+    car: Option<crate::fgcar::mask::Mask>,
     swap_chain: IDXGISwapChain3,
     /// The size and format of the swap chain's buffers.
     window: ([u32; 2], DXGI_FORMAT),
@@ -1481,6 +1482,7 @@ impl Presenting {
         // SAFETY: plain object creation.
         let fence = unsafe { host.device.CreateFence::<ID3D12Fence>(0, D3D12_FENCE_FLAG_NONE) }.ok()?;
         Some(Presenting {
+            car: None,
             swap_chain: swap_chain.clone(),
             window,
             fence,
@@ -1740,6 +1742,43 @@ impl Presenting {
         }
         Some(made)
     }
+}
+
+/// Records the car's marks into `list` ([`crate::fgcar`]) and returns the
+/// distortion field. A mask of another render size moves to `old`, to be kept
+/// until the list has run.
+fn car_field<'a>(
+    car: &'a mut Option<crate::fgcar::mask::Mask>,
+    old: &mut Option<crate::fgcar::mask::Mask>,
+    list: &ID3D12GraphicsCommandList,
+    inputs: &Inputs,
+    reset: bool,
+    shadow: bool,
+) -> Option<(&'a ID3D12Resource, f32)> {
+    static SAID: AtomicBool = AtomicBool::new(false);
+    let said = |why: &String| {
+        if !SAID.swap(true, Relaxed) {
+            tracing::warn!("frame generation car fix: no car mask ({why})");
+        }
+    };
+    if car.as_ref().is_some_and(|c| c.size() != inputs.render) {
+        *old = car.take();
+    }
+    if car.is_none() {
+        *car = crate::fgcar::mask::Mask::new(inputs.render).inspect_err(said).ok();
+    }
+    let from = crate::fgcar::mask::Inputs {
+        depth: &inputs.copies.depth,
+        vectors: &inputs.copies.vectors,
+        render: inputs.render,
+        vectors_size: inputs.vectors_size,
+        vectors_scale: inputs.vectors_scale,
+        depth_inverted: inputs.depth_inverted,
+        reset,
+        shadow,
+        fov: inputs.fov,
+    };
+    car.as_mut()?.record(list, &from).inspect_err(said).ok()
 }
 
 /// Makes the feature `made` names (NGX's on `list`).
@@ -2415,6 +2454,8 @@ pub(crate) fn present(
     // list leaves out of its states of rest goes back on the present queue.
     let side_on = p.side.is_some();
     let mut deferred = false;
+    let mut car = p.car.take();
+    let mut car_old = None;
     let mut prepared: Option<u64> = None;
     let record = |list: &ID3D12GraphicsCommandList| {
         if feature.is_none() {
@@ -2500,7 +2541,15 @@ pub(crate) fn present(
                             }
                         });
                         let [right, up, forward, position] = view.axes();
+                        let distortion = if context.patched.disocclusion {
+                            // AMD's interpolation pass would misread the shadow's mark.
+                            let shadow = context.patched.interpolation && crate::fgcar::shadow_on();
+                            car_field(&mut car, &mut car_old, list, &inputs, reset, shadow).map(|(field, _)| field)
+                        } else {
+                            None
+                        };
                         let frame = crate::fsrfg::Frame {
+                            distortion,
                             swap_chain,
                             depth: &inputs.copies.depth,
                             vectors: &inputs.copies.vectors,
@@ -2528,7 +2577,7 @@ pub(crate) fn present(
                             }
                         } else {
                             failure = context.generate(list, &frame).err();
-                            if failure.is_none() && let Some(old) = &previous {
+                            if failure.is_none() && distortion.is_none() && let Some(old) = &previous {
                                 static REPORTED: AtomicBool = AtomicBool::new(false);
                                 let result = crate::mvfg::guard_fsr(list, old, &frame, inputs.vectors_size);
                                 if !REPORTED.swap(true, Relaxed) {
@@ -2551,7 +2600,15 @@ pub(crate) fn present(
                         }
                     }
                     Of::Mvfg(context) => {
+                        // One mask per real frame, also advancing it on real-only intervals.
+                        // All interpolated outputs share the previous/current stencil pair.
+                        let vehicle = if crate::fgcar::on() {
+                            car_field(&mut car, &mut car_old, list, &inputs, reset, crate::fgcar::shadow_on())
+                        } else {
+                            None
+                        };
                         let frame = crate::mvfg::Frame {
+                            vehicle,
                             depth: &inputs.copies.depth,
                             vectors: &inputs.copies.vectors,
                             picture: &pictures.kept,
@@ -2600,6 +2657,7 @@ pub(crate) fn present(
                 .is_some()
         }
     };
+    p.car = car;
     if ran && let (Some(side), Some(queues)) = (p.side.as_mut(), host.fg_queues()) {
         // The present queue goes behind the list just run, or behind the
         // generation where there is one.
@@ -2607,6 +2665,7 @@ pub(crate) fn present(
         if let (Some(number), None, Some(Of::Fsr(context))) = (prepared, &failure, feature.as_deref().map(|f| &f.of)) {
             let [right, up, forward, position] = view.axes();
             let frame = crate::fsrfg::Frame {
+                distortion: None, // Registered in the preceding prepare call.
                 swap_chain,
                 depth: &inputs.copies.depth,
                 vectors: &inputs.copies.vectors,
@@ -2680,7 +2739,7 @@ pub(crate) fn present(
     }
     // What the list names, until it has run (with queues of its own:
     // until the present queue's next list, which runs behind it, has).
-    let named: Box<dyn std::any::Any + Send> = Box::new((pictures.clone(), inputs.copies.clone(), feature.clone(), hudless.clone(), previous));
+    let named: Box<dyn std::any::Any + Send> = Box::new((pictures.clone(), inputs.copies.clone(), feature.clone(), hudless.clone(), previous, car_old));
     // With deferred waits an older present may finish before this graphics
     // list. Retain all generation resources until the producing fence passes.
     if let Some(side) = &p.side {

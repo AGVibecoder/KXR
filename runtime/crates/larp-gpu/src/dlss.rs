@@ -271,6 +271,11 @@ pub fn resetting() {
     let asked = asked_for();
     let was = TAKEN.swap(asked, Relaxed);
     if was != asked {
+        // KXR has no persistent FSR runtime cache. Its command lists hold
+        // live contexts until retirement. Only the optional mask rings persist.
+        if crate::fsr_reactive::enabled() && (upscaler_of(asked) != FSR || was as u32 != asked as u32) {
+            crate::fsr_reactive::clear_rings();
+        }
         tracing::info!(
             upscaler = name(upscaler_of(asked)),
             scale = f32::from_bits(asked as u32),

@@ -451,6 +451,7 @@ namespace KestrelLauncher
             new[] { "upscaler_mode", "native" }, new[] { "sharpening", "1" },
             new[] { "frame_generator", "xess" }, new[] { "frame_generation", "2x" },
             new[] { "mvfg_target", "72" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", "1.20" },
+            new[] { "vignette", "off" }, new[] { "depth_of_field", "off" },
             new[] { "texture_detail", "full" }, new[] { "texture_streaming_quality", "ultra" },
             new[] { "aniso_16", "1" }, new[] { "reflection_quality", "low" },
             new[] { "gi_quality", "high" }, new[] { "volumetrics_quality", "high" },
@@ -518,6 +519,7 @@ namespace KestrelLauncher
             new[] { "sharpening", "off" }, new[] { "frame_generator", Opts.Get("frame_generator").Default },
             new[] { "frame_generation", "off" },
             new[] { "mvfg_target", "off" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", Opts.InGame },
+            new[] { "vignette", Opts.InGame }, new[] { "depth_of_field", Opts.InGame },
             new[] { "aniso_16", "0" }, new[] { "hair_shadows", "0" },
             new[] { "texture_bias", "raw" }, new[] { "texture_detail", Opts.InGame },
             new[] { "exposure", Opts.InGame }
