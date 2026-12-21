@@ -1,0 +1,69 @@
+<p align="center"><img src="logo.png" width="84" alt="KXR"></p>
+<h1 align="center">KXR</h1>
+<p align="center"><strong>Kestrel × Ryuki</strong><br>Windows x64 · Direct3D 12</p>
+<p align="center"><a href="https://github.com/AGVibecoder/KXR/releases">Releases</a> · <a href="https://github.com/AGVibecoder/KXR/issues">Report a problem</a></p>
+
+KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
+
+## Prepare more of the world before you drive
+
+The first time a game needs a particular combination of shaders and render settings, the graphics driver may need time to build a pipeline. If that happens halfway through a turn, you feel the wait.
+
+KXR scans your local game files, remembers pipeline descriptions from earlier sessions and uses over **10,000 recorded rules** to anticipate related variants. It checks each rule against the shaders and render state before queuing the work. **Compile all** is on by default.
+
+You can also run **Advanced → Shaders → Build shader cache now** before you play. The preparation run exits when it finishes. KXR builds the cache on your PC, using your GPU and driver. New areas can still introduce unseen pipelines, and driver updates can require another build.
+
+## Choose a frame rate and let generation adjust
+
+With **Recommended**, XeSS can add up to one frame per rendered frame. KXR asks for fewer generated frames when your real FPS goes up and more when it drops. The target starts at **72 FPS**.
+
+| Real FPS | Extra frames per second needed | Target output |
+|---:|---:|---:|
+| 50 | 22 | 72 FPS |
+| 42 | 30 | 72 FPS |
+| 36 | 36 | 72 FPS |
+| 30 | 30 available at 2× | 60 FPS |
+
+This is a target. Real FPS can exceed it. At 2×, dropping below 36 real FPS puts 72 out of reach. Generated frames can smooth motion while input still follows the game's real frame rate.
+
+**XeSS** controls its own presentation timing. **FSR** also supports a variable target at 2×. **MVFG** supports up to 4× and offers optional variable strength, which can move between 2× and 3× with a delay to prevent rapid switching.
+
+## Choose a starting point
+
+| Preset | Picture | Frame generation |
+|---|---|---|
+| Recommended | FSR Native, full textures, high volumetrics | XeSS 2× · variable 72 FPS target |
+| High FPS | FSR Quality and lighter world detail | XeSS 2× · fixed |
+| Console Default | Game defaults with High global illumination | Off |
+| Set settings ingame | Keep current choices and edit them in game | Player controlled |
+
+Presets keep your chosen resolution. Save and name your own presets in Easy or Advanced. The 120 Hz game tick, the real FPS cap and the frame generation target are separate controls.
+
+## Get started
+
+1. Download **KXR-Setup.exe** from [Releases](https://github.com/AGVibecoder/KXR/releases) and install it in a writable folder.
+2. Open **KXR** and select your compatible game build folder. KXR checks the required files. Import saves only if you want to.
+3. Choose a preset, confirm your resolution and press **Play**. Give the first pipeline build time to finish.
+
+You need 64-bit Windows 10 version 2004 or later, .NET Framework 4.8 or later, a compatible Direct3D 12 GPU and driver, and your own compatible game files. Hardware support varies by graphics feature. Setup includes the offline WebView2 installer for machines that need it.
+
+| Key | In game |
+|---|---|
+| **F9** | Cycle through the performance panels. Full shows frame pacing and rendered versus generated output. |
+| **F10** | Change Easy settings. Confirmed edits carry back to the launcher. |
+| **F11** | Edit Advanced settings. Some changes take effect after a restart. |
+
+## What we measured
+
+In one 2560 × 1440 gameplay sample on a Radeon RX 7900 XTX, XeSS reported **46.1 real + 25.1 generated = 71.2 FPS** on average. Seven of the first eight five-second intervals with generation active were between 71.2 and 72.1 FPS. One fell to 66.5 with missing and repeated inputs. These rates measure output. They cannot establish latency or even frame spacing.
+
+An earlier N7 development build ran a seven-zone route at native 1440p with frame generation **off**. One foreground pass with a warm cache averaged **46.9 FPS**, with a **19.7 FPS 1% low**, **41.0 ms P99** and **109 ms worst frame**. The two tests used different workloads and cannot measure the gain from enabling frame generation.
+
+## Feedback and credits
+
+Use **Report a problem** to open a draft on [KXR Issues](https://github.com/AGVibecoder/KXR/issues). Include the scene, your settings and whether it happens with frame generation off. Review the draft before posting. Logs and saves stay local.
+
+KXR builds on Kestrel, Ryuki, larp and the work of the contributors listed in the launcher’s **Credits** tab. Thank you to the staff and moderators of the GTA VI Modding Fluxer server for giving players and developers a place to compare results.
+
+KXR is an independent community project. No game files are included. See [LICENSE](LICENSE) for the open-source code. Bundled third-party components have their own licenses.
+
