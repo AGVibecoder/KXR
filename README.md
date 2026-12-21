@@ -3,7 +3,22 @@
 <p align="center"><strong>Kestrel × Ryuki</strong><br>Windows x64 · Direct3D 12</p>
 <p align="center"><a href="BUILD.md">Build from source</a> · <a href="https://github.com/AGVibecoder/KXR/releases">Releases</a> · <a href="https://github.com/AGVibecoder/KXR/issues">Report a problem</a></p>
 
-<p align="center">A big thank you to <strong>Sousa</strong> for reviewing KXR, sharing practical pointers, and contributing fixes for v1.2.</p>
+## Thanks to Sousa
+
+**Thank you, Sousa, for reviewing KXR, sharing practical pointers and sending us fixes for v1.2.** We adapted these changes from the handoff.
+
+- **FSR frame generation** — fixes for trails behind cars, double shadows and bright artifacts at the edges of the screen.
+- **Lighting** — corrections for headlight illumination and local shadows, plus an AMD workaround for lamp artifacts.
+- **Streaming and memory** — faster BCPack decoding, DirectStorage read-ahead, reuse of decompressed data, texture allocation retries and upscaler resource cleanup.
+- **CPU and GPU work** — higher priority for graphics recording threads, more room for game tasks, 16-bit shader optimizations and ray-tracing build improvements.
+- **Controls and stability** — tree draw distance, sun shadow resolution, base graphics profiles, phone camera exposure, PlayStation touchpad gestures and a guard against crashes from missing child entities.
+
+## KXR changes in 1.2
+
+- **MVFG** now uses the vehicle mask approach from the FSR fixes to handle moving cars, shadows and screen edges.
+- **The native Windows launcher** replaces WebView2 and keeps the sunset skyline, presets and Easy and Advanced settings.
+- **The portable ZIP** ships alongside the installer. Both include the same runtime and graphics libraries.
+- **Recommended** now turns off vignetting, depth of field and motion blur. Select the preset again to apply those defaults to an existing profile.
 
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
