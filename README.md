@@ -7,6 +7,8 @@ KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows
 
 ## Download 1.2
 
+Most of the updates in KXR 1.2 came from **Sousa’s review** and the fixes shared in the handoff. [See what changed in 1.2](https://github.com/AGVibecoder/KXR/releases/tag/v1.2).
+
 [Windows installer · 118 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.2/KXR-1.2-Setup.exe) &nbsp; · &nbsp; [Portable ZIP · 217 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.2/KXR-1.2-Portable.zip)
 
 Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
@@ -74,7 +76,9 @@ You need 64-bit Windows 10 version 2004 or later, .NET Framework 4.8 or later, a
 
 ## What we checked in 1.2
 
-We tested installation and extraction in separate, clean folders on one Windows PC. Both launchers opened and closed twice, and both packages produced the same 310 application files. A live 1440p session on a Radeon RX 7900 XTX reached gameplay with XeSS frame generation. Its local pipeline history yielded 184,958 resident pipelines and no unexpected missing variant pairs. Your count depends on your files, driver and play history.
+We tested installation and extraction in separate, clean folders on one Windows PC. Both launchers opened and closed twice, and both packages produced the same 310 application files. A live 1440p session on a Radeon RX 7900 XTX reached gameplay with XeSS frame generation.
+
+With **Compile all** enabled on the game build we tested, KXR prepared approximately **185,000 pipelines** by the time the world loaded. The 1.2 validation run had 184,958 resident pipelines and no unexpected missing variant pairs. KXR builds the cache locally on each PC. The first loading screen can show a lower count while the game prepares the next batch. KXR remembers additional pipelines it encounters during play.
 
 ## Earlier development measurements
 
@@ -100,7 +104,40 @@ Use **Report a problem** to open a draft on [KXR Issues](https://github.com/AGVi
 
 Select **Include play log excerpt** to preview and edit recent lines from `logs/play.log`. If we need more context, choose **Save a longer log to attach…** and drag the saved text file into your issue. That file contains up to 400 recent lines, with automatic redactions applied before your edits. Check both the excerpt and the file for personal information. Posted issues and attachments are public. KXR never attaches your saves.
 
-KXR builds on Kestrel, Ryuki, larp and the work of the contributors listed in the launcher’s **Credits** tab. Thank you to the staff and moderators of the GTA VI Modding Fluxer server for giving players and developers a place to compare results.
+## Credits
+
+KXR brings together the work of people who wrote the original runtime, improved rendering, tracked down crashes, translated menus and tested builds on their own machines. Thank you to everyone who shared code, measurements and time.
+
+### Kestrel and Ryuki
+
+- **@AGVibecoder · Kestrel** — The Kestrel launcher design, game setup and pipeline preparation workflow. KXR builds on these with shared Easy and F10 settings.
+- **ryuki / YukiRyuu · Ryuki V1** — The runtime behind KXR. We use the v1.3 base and the frame pacing display from v1.4.
+
+### Runtime and rendering
+
+- **CNF and the larp contributors** — Loading the program, emulating system services, translating graphics commands to Direct3D 12 and translating shaders.
+- **Marvisak and the VIctory contributors** — The original codebase behind larp.
+- **tyr0nsur and the Darner contributors** — Work on HDR10, controller support, input prompts and camera controls that carries through to this build.
+- **Mitto** — The design for remembering which graphics pipelines were used during play so they can be prioritized on subsequent runs.
+- **[LarpCity contributors](https://git.larpcity.xyz/larpcity/larp)** — Graphics resource bindings and pipeline handling that KXR draws on. LarpCity is also upstream of Sousa’s larp fork.
+- **larp-more-better** — The texture bias and anisotropic filtering options, and the optional hair shadow fix.
+
+### Frame generation and related projects
+
+- **[Sousa · Sousa’s larp](https://git.gtahub.st/sousanamain/larp/releases)** — Reviewed KXR and shared fixes for vehicle ghosting, lighting and streaming. KXR adapted its XeSS frame generation from Sousa’s larp v1.3.0 RC 5.
+- **[Thanos Larp · LovelyCrybaby and TheDoc](https://git.gtahub.st/github/LovelyCrybaby--thanos-larp)** — Sousa adapted the XeSS implementation from Thanos Larp v5.5.1. LovelyCrybaby hosted the original project and TheDoc contributed development and testing.
+- **[Thanos Doomsday · Thanontos, TheDoc and Corn](https://git.gtahub.st/TheDoc/ThanosV6.0.0.-Doomsday/releases)** — Thanontos and TheDoc built the Doomsday launcher. TheDoc and Corn contributed code, testing, presets and release updates.
+
+### Benchmarking and research
+
+- **cuddlyblanket** — larp-frontier, shader research and the route benchmark used for performance comparisons.
+- **letilav0** — VISE, the VI Script Extender used for benchmark routes.
+
+### GTA VI Modding · Fluxer
+
+Thank you to the staff and moderators of the GTA VI Modding Fluxer server for keeping a space where players, testers and developers can compare results, report bugs and help each other.
+
+See the [full upstream contributor list](runtime/CREDITS.md) for additional credits.
 
 KXR is an independent community project. No game files are included. See [LICENSE](LICENSE) for the open-source code. Bundled third-party components have their own licenses.
 

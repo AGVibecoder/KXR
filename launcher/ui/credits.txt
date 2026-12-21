@@ -5,9 +5,11 @@ CNF and the larp contributors|Loading the program, emulating system services, tr
 Marvisak and the VIctory contributors|The original codebase behind larp.
 tyr0nsur and the Darner contributors|Work on HDR10, controller support, input prompts and camera controls that carries through to this build.
 Mitto|The design for remembering which graphics pipelines were used during play so they can be prioritized on subsequent runs.
-larpcity / LarpCity|Work referenced in the runtime’s AMD graphics resource bindings and pipeline handling.
+LarpCity contributors|Graphics resource bindings and pipeline handling that KXR draws on. LarpCity is also upstream of Sousa’s larp fork.
 larp-more-better|The texture bias and anisotropic filtering options, and the optional hair shadow fix.
-Sousa and TheDoc · Thanos Larp|The upstream XeSS frame generation integration in the runtime. Availability depends on the selected backend and the installed libraries.
+Sousa · Sousa’s larp|Reviewed KXR and shared fixes for vehicle ghosting, lighting and streaming. KXR adapted its XeSS frame generation from Sousa’s larp v1.3.0 RC 5.
+Thanos Larp · LovelyCrybaby and TheDoc|Sousa adapted the XeSS implementation from Thanos Larp v5.5.1. LovelyCrybaby hosted the original project and TheDoc contributed development and testing.
+Thanos Doomsday · Thanontos, TheDoc and Corn|Thanontos and TheDoc built the Doomsday launcher. TheDoc and Corn contributed code, testing, presets and release updates.
 cuddlyblanket|larp-frontier, shader research and the route benchmark used for performance comparisons.
 letilav0|VISE, the VI Script Extender used for benchmark routes.
 GTA VI Modding · Fluxer|Thank you to the staff and moderators of the GTA VI Modding Fluxer server for keeping a space where players, testers and developers can compare results, report bugs and help each other.

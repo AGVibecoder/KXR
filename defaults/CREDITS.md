@@ -4,17 +4,28 @@
 
 KXR brings together the work of people who wrote the original runtime, improved rendering, tracked down crashes, translated menus and tested builds on their own machines. Thank you to everyone who shared code, measurements and time.
 
-### What KXR uses
+### Kestrel and Ryuki
 
 - **@AGVibecoder · Kestrel** — The Kestrel launcher design, game setup and pipeline preparation workflow. KXR builds on these with shared Easy and F10 settings.
-- **ryuki / YukiRyuu · Ryuki V1** — The runtime behind KXR N7. We use the v1.3 base and the frame pacing display from v1.4.
+- **ryuki / YukiRyuu · Ryuki V1** — The runtime behind KXR. We use the v1.3 base and the frame pacing display from v1.4.
+
+### Runtime and rendering
+
 - **CNF and the larp contributors** — Loading the program, emulating system services, translating graphics commands to Direct3D 12 and translating shaders.
 - **Marvisak and the VIctory contributors** — The original codebase behind larp.
 - **tyr0nsur and the Darner contributors** — Work on HDR10, controller support, input prompts and camera controls that carries through to this build.
 - **Mitto** — The design for remembering which graphics pipelines were used during play so they can be prioritized on subsequent runs.
-- **larpcity / LarpCity** — Work referenced in the runtime’s AMD graphics resource bindings and pipeline handling.
+- **[LarpCity contributors](https://git.larpcity.xyz/larpcity/larp)** — Graphics resource bindings and pipeline handling that KXR draws on. LarpCity is also upstream of Sousa’s larp fork.
 - **larp-more-better** — The texture bias and anisotropic filtering options, and the optional hair shadow fix.
-- **Sousa and TheDoc · Thanos Larp** — The upstream XeSS frame generation integration in the runtime. Availability depends on the selected backend and the installed libraries.
+
+### Frame generation and related projects
+
+- **[Sousa · Sousa’s larp](https://git.gtahub.st/sousanamain/larp/releases)** — Reviewed KXR and shared fixes for vehicle ghosting, lighting and streaming. KXR adapted its XeSS frame generation from Sousa’s larp v1.3.0 RC 5.
+- **[Thanos Larp · LovelyCrybaby and TheDoc](https://git.gtahub.st/github/LovelyCrybaby--thanos-larp)** — Sousa adapted the XeSS implementation from Thanos Larp v5.5.1. LovelyCrybaby hosted the original project and TheDoc contributed development and testing.
+- **[Thanos Doomsday · Thanontos, TheDoc and Corn](https://git.gtahub.st/TheDoc/ThanosV6.0.0.-Doomsday/releases)** — Thanontos and TheDoc built the Doomsday launcher. TheDoc and Corn contributed code, testing, presets and release updates.
+
+### Benchmarking and research
+
 - **cuddlyblanket** — larp-frontier, shader research and the route benchmark used for performance comparisons.
 - **letilav0** — VISE, the VI Script Extender used for benchmark routes.
 
