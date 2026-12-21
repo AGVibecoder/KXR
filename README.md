@@ -3,6 +3,8 @@
 <p align="center"><strong>Kestrel × Ryuki</strong><br>Windows x64 · Direct3D 12</p>
 <p align="center"><a href="BUILD.md">Build from source</a> · <a href="https://github.com/AGVibecoder/KXR/releases">Releases</a> · <a href="https://github.com/AGVibecoder/KXR/issues">Report a problem</a></p>
 
+<p align="center">A big thank you to <strong>Sousa</strong> for reviewing KXR, sharing practical pointers, and contributing fixes for v1.2.</p>
+
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
 ## Download 1.2
