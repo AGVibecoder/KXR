@@ -1,0 +1,33 @@
+﻿# Windows PowerShell 5.1, x64. Writes only to a new temporary profile.
+param([string]$Build=(Join-Path $PSScriptRoot '..\stage'))
+$ErrorActionPreference='Stop'
+$root=(Resolve-Path -LiteralPath $Build).Path
+$asm=[Reflection.Assembly]::LoadFrom("$root\KXR.exe")
+$store=$asm.GetType('KestrelLauncher.Store')
+$launch=$asm.GetType('KestrelLauncher.Launch').GetMethod('EnvironmentFor',[Reflection.BindingFlags]'Static,NonPublic')
+$dir=Join-Path ([IO.Path]::GetTempPath()) ('KXR-test-'+[guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path "$dir\data\7952987A" -Force | Out-Null
+Copy-Item -LiteralPath "$root\runtime.env" -Destination $dir
+function Read-TestProfile {
+    $s=[Activator]::CreateInstance($store,[object[]]@($dir.ToString()))
+    $s.Load(1920,1080)
+    return $s
+}
+$s=Read-TestProfile
+foreach($name in 'High FPS','Recommended','High FPS'){
+    $s.Set('mvfg_target','off')
+    $resolution=$s.Get('resolution')
+    if($name -eq 'Recommended'){$s.ApplyRecommended(); $mode='native'}
+    else{$s.ApplyHighFps(); $mode='quality'}
+    $s=Read-TestProfile
+    $vars=$launch.Invoke($null,@($s,$false))
+    if($s.Get('resolution') -ne $resolution -or $s.Get('upscaler_mode') -ne $mode -or $s.Get('mvfg_target') -ne '72'){throw "Settings mismatch for $name"}
+    if($vars['LARP_FRAME_GENERATOR'] -ne 'xess' -or $vars['LARP_FRAME_GENERATION'] -ne '2x' -or $vars['LARP_MVFG_TARGET_FPS'] -ne '72' -or $vars['LARP_MVFG_AUTO_STRENGTH']){throw "Launch mismatch for $name"}
+    if($vars['LARP_CACHE_DIR'] -ne "$dir\cache"){throw 'Unexpected cache directory'}
+    $s.WriteEasyMenu()
+    $schema=Get-Content "$dir\data\7952987A\kxr-easy.tsv" -Raw
+    foreach($row in 'frame_generator\t[^\r\n]*\txess','mvfg_target\t[^\r\n]*\t72'){
+        if([regex]::Matches($schema,"(?m)^row\t$row\r?$").Count -ne 2){throw "Check F10 and F11 for $row"}
+    }
+    "PASS $name, FSR $mode, XeSS 2x with a variable 72 FPS target"
+}

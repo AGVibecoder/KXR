@@ -1,7 +1,7 @@
 <p align="center"><img src="logo.png" width="84" alt="KXR"></p>
 <h1 align="center">KXR</h1>
 <p align="center"><strong>Kestrel × Ryuki</strong><br>Windows x64 · Direct3D 12</p>
-<p align="center"><a href="https://github.com/AGVibecoder/KXR/releases">Releases</a> · <a href="https://github.com/AGVibecoder/KXR/issues">Report a problem</a></p>
+<p align="center"><a href="BUILD.md">Build from source</a> · <a href="https://github.com/AGVibecoder/KXR/releases">Releases</a> · <a href="https://github.com/AGVibecoder/KXR/issues">Report a problem</a></p>
 
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
@@ -33,7 +33,7 @@ This is a target. Real FPS can exceed it. At 2×, dropping below 36 real FPS put
 | Preset | Picture | Frame generation |
 |---|---|---|
 | Recommended | FSR Native, full textures, high volumetrics | XeSS 2× · variable 72 FPS target |
-| High FPS | FSR Quality and lighter world detail | XeSS 2× · fixed |
+| High FPS | FSR Quality and lighter world detail | XeSS 2× · variable 72 FPS target |
 | Console Default | Game defaults with High global illumination | Off |
 | Set settings ingame | Keep current choices and edit them in game | Player controlled |
 
@@ -44,6 +44,9 @@ Presets keep your chosen resolution. Save and name your own presets in Easy or A
 1. Download **KXR-Setup.exe** from [Releases](https://github.com/AGVibecoder/KXR/releases) and install it in a writable folder.
 2. Open **KXR** and select your compatible game build folder. KXR checks the required files. Import saves only if you want to.
 3. Choose a preset, confirm your resolution and press **Play**. Give the first pipeline build time to finish.
+
+> **First launch**
+> The game may crash the first time you run it. Reopen KXR and press **Play** again. If it crashes again, [report the problem](https://github.com/AGVibecoder/KXR/issues) and tell us what you saw just before the crash.
 
 You need 64-bit Windows 10 version 2004 or later, .NET Framework 4.8 or later, a compatible Direct3D 12 GPU and driver, and your own compatible game files. Hardware support varies by graphics feature. Setup includes the offline WebView2 installer for machines that need it.
 
@@ -59,9 +62,23 @@ In one 2560 × 1440 gameplay sample on a Radeon RX 7900 XTX, XeSS reported **46.
 
 An earlier N7 development build ran a seven-zone route at native 1440p with frame generation **off**. One foreground pass with a warm cache averaged **46.9 FPS**, with a **19.7 FPS 1% low**, **41.0 ms P99** and **109 ms worst frame**. The two tests used different workloads and cannot measure the gain from enabling frame generation.
 
+## Explore the source
+
+| Area | Start here |
+|---|---|
+| Launcher and settings | [Launcher logic](launcher/src) · [Interface](launcher/ui) · [High FPS](launcher/src/HighFps.cs) |
+| Runtime | [Windows application](runtime/apps/larp) · [Rust crates](runtime/crates) · [Replacement shaders](runtime/shaders/replace) |
+| Pipeline preparation | [Pipeline creation](runtime/crates/larp-gpu/src/pipeline/created.rs) · [Variant matching](runtime/crates/larp-gpu/src/pipeline/created/variants.rs) |
+| Frame generation | [Variable target](runtime/crates/larp-gpu/src/mvfg_target.rs) · [XeSS](runtime/crates/larp-gpu/src/xefg.rs) · [MVFG](runtime/crates/larp-gpu/src/mvfg.rs) · [FSR](runtime/crates/larp-gpu/src/fsrfg.rs) |
+| Build and test | [Windows build guide](BUILD.md) · [Installer](installer/KXR.iss) · [Preset checks](tests/presets.ps1) |
+
+The launcher and runtime can be compiled without a prior KXR installation. A playable package also needs third-party binaries. The [component manifest](components.sha256) lists the exact files and checksums for v4.0.
+
 ## Feedback and credits
 
-Use **Report a problem** to open a draft on [KXR Issues](https://github.com/AGVibecoder/KXR/issues). Include the scene, your settings and whether it happens with frame generation off. Review the draft before posting. Logs and saves stay local.
+Use **Report a problem** to open a draft on [KXR Issues](https://github.com/AGVibecoder/KXR/issues). Include the scene, your settings and whether it happens with frame generation off. The draft link sends your description and system summary to GitHub when you open it.
+
+Select **Include play log excerpt** to preview and edit recent lines from `logs/play.log`. If we need more context, choose **Save a longer log to attach…** and drag the saved text file into your issue. That file contains up to 400 recent lines, with automatic redactions applied before your edits. Check both the excerpt and the file for personal information. Posted issues and attachments are public. KXR never attaches your saves.
 
 KXR builds on Kestrel, Ryuki, larp and the work of the contributors listed in the launcher’s **Credits** tab. Thank you to the staff and moderators of the GTA VI Modding Fluxer server for giving players and developers a place to compare results.
 
