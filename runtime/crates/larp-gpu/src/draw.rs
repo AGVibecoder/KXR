@@ -3909,6 +3909,14 @@ impl State {
         if alive && !all && !consume && looked.is_none() {
             host.prepare_buffer_views(heap, &slots);
         }
+        // The copies the slots showed before. For many a slot the pass holds
+        // the last of its copy, and to free one is a call into the driver:
+        // they are let go after the loop, off this thread, which a frame
+        // waits for (`KXR37_LATE_DROP=0`: here, as each slot is done).
+        static LATE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let late = *LATE.get_or_init(|| std::env::var("KXR37_LATE_DROP").as_deref() != Ok("0"));
+        let mut gone: Vec<std::sync::Arc<crate::shadow::Shadow>> = Vec::new();
+        let (mut drop_ns, mut last_held, mut last_bytes) = (0u64, 0u64, 0u64);
         for (n, &index) in slots.iter().enumerate() {
             let mut _before = if stable { None } else { picks.take(index) };
             // For a slot of the sweep's share: whether the title wrote it
@@ -4020,6 +4028,19 @@ impl State {
             if let Some(now) = now {
                 picks.put(index, now);
             }
+            if let Some((copy, ..)) = _before.and_then(|before| before.copy)
+                && std::sync::Arc::strong_count(&copy) == 1
+            {
+                last_held += 1;
+                last_bytes += copy.span().1;
+                if late {
+                    gone.push(copy);
+                } else {
+                    let begun = timed.then(std::time::Instant::now);
+                    drop(copy);
+                    drop_ns += begun.map_or(0, |t| t.elapsed().as_nanos() as u64);
+                }
+            }
         }
         // Per host copy, the span its picked views cover ([`Picks`]' own).
         let indexed = elapsed();
@@ -4042,6 +4063,25 @@ impl State {
             })
             .collect();
         drop(kept);
+        if !gone.is_empty() {
+            let begun = timed.then(std::time::Instant::now);
+            // In batches: the reaper's queue is short, and it takes no more
+            // bytes at a time than its budget.
+            const BATCH: usize = 16 << 20;
+            let (mut batch, mut held) = (Vec::new(), 0usize);
+            for copy in gone {
+                held += copy.span().1 as usize;
+                batch.push(copy);
+                if held >= BATCH {
+                    crate::host::reap_now(held, std::mem::take(&mut batch));
+                    held = 0;
+                }
+            }
+            if !batch.is_empty() {
+                crate::host::reap_now(held, batch);
+            }
+            drop_ns += begun.map_or(0, |t| t.elapsed().as_nanos() as u64);
+        }
         let bytes: u64 = spans.iter().map(|s| s.2 - s.1).sum();
         // Memory that is not write-watched is copied whole by every refresh.
         // It was once refreshed only every 120 frames (unmapped pages read
@@ -4087,7 +4127,7 @@ impl State {
         if !batch.is_empty() { list.defer_heap_ranges(&batch); }
         let end = elapsed();
         if end >= 5000 && crate::hitches::capture_on() {
-            tracing::info!(locked,resolve=resolved-locked,looked=helped-resolved,make_us=make_ns.load(Ordering::Relaxed)/1000,find_us=find_ns.load(Ordering::Relaxed)/1000,indexing=indexed-helped,
+            tracing::info!(locked,resolve=resolved-locked,looked=helped-resolved,make_us=make_ns.load(Ordering::Relaxed)/1000,find_us=find_ns.load(Ordering::Relaxed)/1000,indexing=indexed-helped,drop_us=drop_ns/1000,last_held,last_kb=last_bytes>>10,
                 spans_us=spanned-indexed,refresh=end-spanned,slots=slots.len(),unchanged,
                 buffers=spans.len(),all, written=why[0],released=why[1],changed=why[2],"KXR heap stages");
         }

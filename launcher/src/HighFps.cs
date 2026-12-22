@@ -20,7 +20,7 @@ namespace KestrelLauncher
             new[] { "hdr", "0" },
             new[] { "hdr_paper_white", "150" },
             new[] { "hdr_peak", "auto" },
-            new[] { "upscaler", "fsr" },
+            new[] { "upscaler", "fsr41" },
             new[] { "upscaler_mode", "quality" },
             new[] { "sharpening", "1" },
             new[] { "frame_generation", "2x" },

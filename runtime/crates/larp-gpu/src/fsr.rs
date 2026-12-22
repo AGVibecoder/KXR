@@ -323,7 +323,20 @@ pub(crate) fn create(library: ffx::Library, desc: *const u8) -> (Context, u32) {
     memory("right before the upscaler's FidelityFX context is made");
     // SAFETY: the runtime's call with a chain of our descriptions, alive
     // for the call.
-    let result = unsafe { (api.create)(&mut context, &mut create.header, std::ptr::null()) };
+    let mut result = unsafe { (api.create)(&mut context, &mut create.header, std::ptr::null()) };
+    if (result != ffx::OK || context.is_null()) && override_desc.is_some() {
+        // A version the runtime lists but will not run here: its own choice, not no picture.
+        tracing::warn!(result, "FSR: the version asked for was refused; the runtime chooses one (LARP_FSR_VERSION)");
+        if version.is_some() {
+            version_desc.header.next = std::ptr::null_mut();
+            backend.header.next = &mut version_desc.header;
+        } else {
+            backend.header.next = std::ptr::null_mut();
+        }
+        context = std::ptr::null_mut();
+        // SAFETY: as above, without the version's description.
+        result = unsafe { (api.create)(&mut context, &mut create.header, std::ptr::null()) };
+    }
     memory("right after the upscaler's FidelityFX context is made");
     if result != ffx::OK || context.is_null() {
         return refused("the runtime refused it", result);

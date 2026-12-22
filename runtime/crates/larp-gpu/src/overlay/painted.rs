@@ -10,7 +10,7 @@ mod paint;
 mod small;
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -32,9 +32,6 @@ const MIN_RATE_MS: f64 = 100.0;
 /// The fewest frames of the last minute for a 1 % low to be shown (fewer, it is the worst frame, not
 /// a low).
 const LOWS_LEAST: usize = 100;
-
-/// The output's size the panel was last asked for, as `width << 32 | height` (0: not yet).
-static OUTPUT: AtomicU64 = AtomicU64::new(0);
 
 /// The frames recorded while a panel shows (either size: going from one to the other keeps them).
 struct Recorder {
@@ -179,14 +176,11 @@ impl Recorder {
 }
 
 fn output() -> (u32, u32) {
-    match OUTPUT.load(Ordering::Relaxed) {
+    match super::CORNER_OUTPUT.load(Ordering::Relaxed) {
         0 => (1920, 1080),
         v => ((v >> 32) as u32, v as u32),
     }
 }
-
-/// A painted picture: its size and straight-alpha pixels.
-type Strip = Arc<(u32, u32, Vec<[u8; 4]>)>;
 
 /// Starts the painting thread; it ends when the recorder (the sender) goes.
 fn painter() -> Sender<Job> {
@@ -223,6 +217,8 @@ fn paint_loop(from: Receiver<Job>) {
         if RECORDER.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
             continue;
         }
+        // (Read once: the picture is painted and finished for this output.)
+        let output = output();
         let (canvas, size) = match &job {
             Job::Small(s) => {
                 let mut canvas = small::paint(s, s.height);
@@ -230,7 +226,7 @@ fn paint_loop(from: Receiver<Job>) {
                 (canvas, Size::Small)
             }
             Job::Full(s, frames) => {
-                let gathered = full::Gathered::now(output());
+                let gathered = full::Gathered::now(output);
                 let mut canvas = full::paint(s, frames, &gathered);
                 // (A larger panel over the picture: a little more ground under it than the small
                 // one's, the menu's strength still in charge.)
@@ -238,12 +234,13 @@ fn paint_loop(from: Receiver<Job>) {
                 (canvas, Size::Medium)
             }
         };
-        let strip = Arc::new((canvas.w, canvas.h, straight(&canvas.px)));
+        // Before the record's lock, which every frame takes.
+        let Some(ready) = super::ready_for(output, (canvas.w, canvas.h), straight(&canvas.px)) else { continue };
         // Under the record's lock, which a change of size takes: a picture made as the panel is
         // hidden is not shown after.
         let held = RECORDER.lock().unwrap_or_else(|e| e.into_inner());
         if held.is_some() && super::perf::size() == size {
-            super::show_painted_in_corner(shows(strip));
+            super::show_ready_in_corner(ready);
         }
     }
 }
@@ -314,16 +311,6 @@ fn straight(px: &[u8]) -> Vec<[u8; 4]> {
             }
         })
         .collect()
-}
-
-/// A painter for the overlay giving `strip`, if it was painted for that output.
-fn shows(strip: Strip) -> super::Painter {
-    let painted_for = output();
-    Arc::new(move |w, h| {
-        OUTPUT.store((u64::from(w) << 32) | u64::from(h), Ordering::Relaxed);
-        // (Whether it fits is the overlay's to say, once squeezed as the picture is.)
-        ((w, h) == painted_for && strip.1 > 0).then(|| (strip.0, strip.1, strip.2.clone()))
-    })
 }
 
 /// (lab: the tests, and `cargo run -p larp-gpu --example panel_pictures --features panel-pictures`)

@@ -355,9 +355,9 @@ pub(crate) fn missing(p: &Pending) -> Option<String> {
 
 static KEEP_GRAPHICS_PIPELINES: OnceLock<bool> = OnceLock::new();
 
-// The resident gameplay run reached about 65 GiB of process private commit.
-// Warn about comparable workloads at startup without imposing a hard limit.
-const STARTUP_COMMIT_HEADROOM_BYTES: u64 = 64 << 30;
+// A 16 minute run with every pipeline kept held 12 to 17 GiB of process
+// private memory. Warn at startup below that and some room to spare.
+const STARTUP_COMMIT_HEADROOM_BYTES: u64 = 24 << 30;
 const LOW_COMMIT_HEADROOM_BYTES: u64 = 8 << 30;
 /// Stop retaining additional previously-drawn graphics pipelines once Windows
 /// commit headroom drops below 4 GiB so 16-32 GiB PCs cannot OOM.

@@ -527,6 +527,61 @@ struct Piece {
     heap: usize,
     at: u64,
     len: u64,
+    /// Kept a while after the buffer goes ([`lingering_buffer`]).
+    linger: bool,
+}
+
+/// A piece whose buffer is gone, not given back yet ([`lingering_buffer`]).
+struct Lingering {
+    /// The frame the buffer went in.
+    frame: u64,
+    /// The last submission started once lists recorded by then were surely
+    /// submitted; 0 before.
+    behind: u64,
+    kind: usize,
+    heap: usize,
+    at: u64,
+    len: u64,
+}
+
+static LINGERING: Mutex<Vec<Lingering>> = Mutex::new(Vec::new());
+/// Frames within which a recorded list is submitted.
+const LINGER_FRAMES: u64 = 4;
+
+impl Lingering {
+    /// Whether the piece may be taken again, no submission reading it.
+    fn over(&mut self, frame: u64, started: u64, finished: u64) -> bool {
+        if self.behind == 0 {
+            if frame < self.frame + LINGER_FRAMES {
+                return false;
+            }
+            self.behind = started.max(1);
+        }
+        self.behind <= finished
+    }
+}
+
+/// Gives back the pieces whose wait is over; before each submission.
+pub(crate) fn settle() {
+    settle_at(crate::frame::current(), crate::host::started(), crate::host::finished());
+}
+
+fn settle_at(frame: u64, started: u64, finished: u64) {
+    let over: Vec<Lingering> = {
+        let mut waiting = LINGERING.lock().unwrap_or_else(|e| e.into_inner());
+        if waiting.is_empty() {
+            return;
+        }
+        let (over, keep) = std::mem::take(&mut *waiting)
+            .into_iter()
+            .map(|mut piece| (piece.over(frame, started, finished), piece))
+            .partition::<Vec<_>, _>(|(over, _)| *over);
+        *waiting = keep.into_iter().map(|(_, piece)| piece).collect();
+        over.into_iter().map(|(_, piece)| piece).collect()
+    };
+    for piece in over {
+        give(piece.kind, piece.heap, piece.at, piece.len);
+    }
 }
 
 #[repr(C)]
@@ -570,7 +625,18 @@ impl Piece {
             // SAFETY: the last reference: made by `Box::into_raw` in `buffer`.
             let piece = unsafe { Box::from_raw(this.cast::<Piece>()) };
             crate::hostmem::piece_back(piece.pool, piece.kind.place(), piece.len);
-            give(piece.kind as usize, piece.heap, piece.at, piece.len);
+            if piece.linger {
+                LINGERING.lock().unwrap_or_else(|e| e.into_inner()).push(Lingering {
+                    frame: crate::frame::current(),
+                    behind: 0,
+                    kind: piece.kind as usize,
+                    heap: piece.heap,
+                    at: piece.at,
+                    len: piece.len,
+                });
+            } else {
+                give(piece.kind as usize, piece.heap, piece.at, piece.len);
+            }
         }
         left
     }
@@ -588,6 +654,34 @@ pub(crate) fn buffer(
     size: u64,
     state: D3D12_RESOURCE_STATES,
     flags: D3D12_RESOURCE_FLAGS,
+) -> Option<ID3D12Resource> {
+    placed(device, kind, pool, size, state, flags, false)
+}
+
+/// [`buffer`], for one that slots shaders pick by index may show: its piece
+/// is taken again only some frames after the buffer goes, once every
+/// submission started by then has finished ([`settle`]). Not zeroed either.
+#[track_caller]
+pub(crate) fn lingering_buffer(
+    device: &ID3D12Device,
+    kind: Kind,
+    pool: crate::hostmem::Pool,
+    size: u64,
+    state: D3D12_RESOURCE_STATES,
+    flags: D3D12_RESOURCE_FLAGS,
+) -> Option<ID3D12Resource> {
+    placed(device, kind, pool, size, state, flags, true)
+}
+
+#[track_caller]
+fn placed(
+    device: &ID3D12Device,
+    kind: Kind,
+    pool: crate::hostmem::Pool,
+    size: u64,
+    state: D3D12_RESOURCE_STATES,
+    flags: D3D12_RESOURCE_FLAGS,
+    linger: bool,
 ) -> Option<ID3D12Resource> {
     let len = size.max(1).next_multiple_of(STEP);
     if len > MOST {
@@ -629,6 +723,7 @@ pub(crate) fn buffer(
         heap: number,
         at,
         len,
+        linger,
     }));
     // SAFETY: a COM object of ours, its first field its method table; the
     // `IUnknown` made here owns the reference it was made with.
@@ -897,4 +992,281 @@ fn pressure_releases_only_completely_free_slots_and_keeps_indices() {
     assert!(take_idle_card(&mut slots).is_some());
     assert!(slots[0].is_some() && slots[2].is_none() && slots[3].is_some());
     assert!(take_idle_card(&mut slots).is_none());
+}
+
+/// A piece waits its frames, then for the submissions started by then.
+#[test]
+fn a_lingering_piece_waits_for_the_card() {
+    let mut piece = Lingering { frame: 10, behind: 0, kind: 0, heap: 0, at: 0, len: STEP };
+    assert!(!piece.over(10, 50, 50));
+    assert!(!piece.over(10 + LINGER_FRAMES - 1, 60, 60));
+    assert!(!piece.over(10 + LINGER_FRAMES, 70, 69));
+    // (Submissions started later do not make it wait longer.)
+    assert!(!piece.over(10 + LINGER_FRAMES + 1, 75, 69));
+    assert!(piece.over(10 + LINGER_FRAMES + 1, 75, 70));
+}
+
+/// What a small buffer in the card's memory costs to make and to let go, by
+/// how it is made (run by hand: `--ignored --nocapture`).
+#[test]
+#[ignore = "a timing"]
+fn small_card_buffers_timed() {
+    use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
+    let mut device: Option<ID3D12Device> = None;
+    // SAFETY: plain device creation.
+    unsafe { D3D12CreateDevice(None, D3D_FEATURE_LEVEL_12_0, &mut device) }.unwrap();
+    let device = device.unwrap();
+    const N: usize = 128;
+    let props = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
+    let desc = D3D12_RESOURCE_DESC {
+        Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+        Width: STEP,
+        Height: 1,
+        DepthOrArraySize: 1,
+        MipLevels: 1,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+        Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+        ..Default::default()
+    };
+    let heap_desc = D3D12_HEAP_DESC {
+        SizeInBytes: HEAP,
+        Properties: props,
+        Alignment: 0,
+        Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
+    };
+    let mut heap: Option<ID3D12Heap> = None;
+    // SAFETY: a plain heap of buffers.
+    unsafe { device.CreateHeap(&heap_desc, &mut heap) }.unwrap();
+    let heap = heap.unwrap();
+    for (name, way) in [("committed", 0), ("committed, not zeroed", 1), ("placed", 2)] {
+        for threads in [1usize, 4] {
+            let (mut makes, mut drops) = (Vec::new(), Vec::new());
+            for _ in 0..24 {
+                let began = Instant::now();
+                let made: Vec<ID3D12Resource> = std::thread::scope(|scope| {
+                    let hands: Vec<_> = (0..threads)
+                        .map(|t| {
+                            let (device, heap) = (&device, &heap);
+                            scope.spawn(move || {
+                                (t * N / threads..(t + 1) * N / threads)
+                                    .map(|i| {
+                                        let mut b: Option<ID3D12Resource> = None;
+                                        let flags = if way == 1 { D3D12_HEAP_FLAG_CREATE_NOT_ZEROED } else { D3D12_HEAP_FLAG_NONE };
+                                        // SAFETY: plain creation; each placed buffer has a piece of its own.
+                                        unsafe {
+                                            if way == 2 {
+                                                device.CreatePlacedResource(heap, i as u64 * STEP, &desc, D3D12_RESOURCE_STATE_COMMON, None, &mut b)
+                                            } else {
+                                                device.CreateCommittedResource(&props, flags, &desc, D3D12_RESOURCE_STATE_COMMON, None, &mut b)
+                                            }
+                                        }
+                                        .unwrap();
+                                        let b = b.unwrap();
+                                        // SAFETY: a live buffer.
+                                        std::hint::black_box(unsafe { b.GetGPUVirtualAddress() });
+                                        b
+                                    })
+                                    .collect::<Vec<_>>()
+                            })
+                        })
+                        .collect();
+                    hands.into_iter().flat_map(|h| h.join().unwrap()).collect()
+                });
+                makes.push(began.elapsed().as_secs_f64() * 1e6 / N as f64);
+                let began = Instant::now();
+                drop(made);
+                drops.push(began.elapsed().as_secs_f64() * 1e6 / N as f64);
+            }
+            makes.sort_by(f64::total_cmp);
+            drops.sort_by(f64::total_cmp);
+            println!(
+                "{name}, {threads} thread(s): make {:.1} us each (worst round {:.1}), let go {:.1} us each (worst {:.1})",
+                makes[12], makes[23], drops[12], drops[23]
+            );
+        }
+    }
+}
+
+/// What the steps of a submission's texture sends cost on this thread and on
+/// several (run by hand: `--ignored --nocapture`).
+#[test]
+#[ignore = "a timing"]
+fn texture_sends_timed() {
+    use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
+    use windows::Win32::Graphics::Direct3D12::*;
+    use windows::Win32::Graphics::Dxgi::Common::*;
+    let mut device: Option<ID3D12Device> = None;
+    // SAFETY: plain device creation.
+    unsafe { D3D12CreateDevice(None, D3D_FEATURE_LEVEL_12_0, &mut device) }.unwrap();
+    let device = device.unwrap();
+    const N: usize = 480;
+    let props = |kind| D3D12_HEAP_PROPERTIES { Type: kind, ..Default::default() };
+    let texture = D3D12_RESOURCE_DESC {
+        Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+        Width: 256,
+        Height: 256,
+        DepthOrArraySize: 1,
+        MipLevels: 1,
+        Format: DXGI_FORMAT_BC7_UNORM,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        ..Default::default()
+    };
+    let bytes = D3D12_RESOURCE_DESC {
+        Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+        Width: 1 << 20,
+        Height: 1,
+        DepthOrArraySize: 1,
+        MipLevels: 1,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+        ..Default::default()
+    };
+    let make = |kind, desc: &D3D12_RESOURCE_DESC, state| {
+        let mut r: Option<ID3D12Resource> = None;
+        // SAFETY: plain creation.
+        unsafe { device.CreateCommittedResource(&props(kind), D3D12_HEAP_FLAG_NONE, desc, state, None, &mut r) }.unwrap();
+        r.unwrap()
+    };
+    let textures: Vec<ID3D12Resource> =
+        (0..N).map(|_| make(D3D12_HEAP_TYPE_DEFAULT, &texture, D3D12_RESOURCE_STATE_COPY_DEST)).collect();
+    let upload = make(D3D12_HEAP_TYPE_UPLOAD, &bytes, D3D12_RESOURCE_STATE_GENERIC_READ);
+    let heap = |flags| -> ID3D12DescriptorHeap {
+        let desc = D3D12_DESCRIPTOR_HEAP_DESC {
+            Type: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+            NumDescriptors: N as u32,
+            Flags: flags,
+            NodeMask: 0,
+        };
+        // SAFETY: a plain heap.
+        unsafe { device.CreateDescriptorHeap(&desc) }.unwrap()
+    };
+    // SAFETY: a plain query.
+    let step = unsafe { device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV) } as usize;
+    let srv = D3D12_SHADER_RESOURCE_VIEW_DESC {
+        Format: DXGI_FORMAT_BC7_UNORM,
+        ViewDimension: D3D12_SRV_DIMENSION_TEXTURE2D,
+        Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+        Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
+            Texture2D: D3D12_TEX2D_SRV { MostDetailedMip: 0, MipLevels: 1, PlaneSlice: 0, ResourceMinLODClamp: 0.0 },
+        },
+    };
+    let middle = |name: &str, threads: usize, each: &(dyn Fn(usize) + Sync)| {
+        let mut took = Vec::new();
+        for _ in 0..60 {
+            let began = Instant::now();
+            std::thread::scope(|scope| {
+                for t in 1..threads {
+                    scope.spawn(move || (t * N / threads..(t + 1) * N / threads).for_each(each));
+                }
+                (0..N / threads).for_each(each);
+            });
+            took.push(began.elapsed().as_secs_f64() * 1e6);
+        }
+        took.sort_by(f64::total_cmp);
+        println!("{name}, {threads} thread(s): {:.2} us each, {:.0} us for {N} (worst {:.0})", took[30] / N as f64, took[30], took[59]);
+    };
+    for (name, flags) in
+        [("view, shader-visible heap", D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE), ("view, plain heap", D3D12_DESCRIPTOR_HEAP_FLAG_NONE)]
+    {
+        let heap = heap(flags);
+        // SAFETY: a plain query.
+        let start = unsafe { heap.GetCPUDescriptorHandleForHeapStart() }.ptr;
+        for threads in [1, 4] {
+            // SAFETY: a live texture and a slot of its own.
+            middle(name, threads, &|i| unsafe {
+                device.CreateShaderResourceView(&textures[i], Some(&srv), D3D12_CPU_DESCRIPTOR_HANDLE { ptr: start + i * step })
+            });
+        }
+    }
+    // SAFETY: a live texture.
+    middle("two descriptions read", 1, &|i| unsafe {
+        std::hint::black_box((textures[i].GetDesc(), textures[i].GetDesc()));
+    });
+    middle("a reference taken and let go", 1, &|i| drop(std::hint::black_box(textures[i].clone())));
+    let copies = |list: &ID3D12GraphicsCommandList, range: std::ops::Range<usize>, barriers: usize| {
+        for i in range {
+            let to = D3D12_TEXTURE_COPY_LOCATION {
+                // SAFETY: borrowed for the call.
+                pResource: unsafe { std::mem::transmute_copy(&textures[i]) },
+                Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
+            };
+            let from = D3D12_TEXTURE_COPY_LOCATION {
+                // SAFETY: borrowed for the call.
+                pResource: unsafe { std::mem::transmute_copy(&upload) },
+                Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
+                    PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
+                        Offset: 0,
+                        Footprint: D3D12_SUBRESOURCE_FOOTPRINT {
+                            Format: DXGI_FORMAT_BC7_UNORM,
+                            Width: 256,
+                            Height: 256,
+                            Depth: 1,
+                            RowPitch: 1024,
+                        },
+                    },
+                },
+            };
+            // SAFETY: an open list, live resources.
+            unsafe { list.CopyTextureRegion(&to, 0, 0, 0, &from, None) };
+            for _ in 0..barriers {
+                let barrier = D3D12_RESOURCE_BARRIER {
+                    Type: D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                    Flags: D3D12_RESOURCE_BARRIER_FLAG_NONE,
+                    Anonymous: D3D12_RESOURCE_BARRIER_0 {
+                        Transition: std::mem::ManuallyDrop::new(D3D12_RESOURCE_TRANSITION_BARRIER {
+                            // SAFETY: borrowed for the call.
+                            pResource: unsafe { std::mem::transmute_copy(&textures[i]) },
+                            Subresource: D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                            StateBefore: D3D12_RESOURCE_STATE_COPY_DEST,
+                            StateAfter: D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
+                        }),
+                    },
+                };
+                // SAFETY: an open list, a live texture.
+                unsafe { list.ResourceBarrier(&[barrier]) };
+            }
+        }
+    };
+    for (name, barriers) in [("copy recorded", 0), ("copy and a barrier of its own recorded", 1)] {
+        for threads in [1usize, 2, 4] {
+            let lists: Vec<(ID3D12CommandAllocator, ID3D12GraphicsCommandList)> = (0..threads)
+                .map(|_| {
+                    // SAFETY: plain creation.
+                    unsafe {
+                        let a: ID3D12CommandAllocator = device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).unwrap();
+                        let l: ID3D12GraphicsCommandList =
+                            device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &a, None).unwrap();
+                        l.Close().unwrap();
+                        (a, l)
+                    }
+                })
+                .collect();
+            let mut took = Vec::new();
+            for _ in 0..60 {
+                let began = Instant::now();
+                std::thread::scope(|scope| {
+                    for (t, (a, l)) in lists.iter().enumerate() {
+                        let copies = &copies;
+                        let work = move || {
+                            // SAFETY: nothing recorded here is ever run.
+                            unsafe {
+                                a.Reset().unwrap();
+                                l.Reset(a, None).unwrap();
+                            }
+                            copies(l, t * N / threads..(t + 1) * N / threads, barriers);
+                            // SAFETY: an open list.
+                            unsafe { l.Close() }.unwrap();
+                        };
+                        if t + 1 == threads { work() } else { drop(scope.spawn(work)) }
+                    }
+                });
+                took.push(began.elapsed().as_secs_f64() * 1e6);
+            }
+            took.sort_by(f64::total_cmp);
+            println!("{name}, {threads} thread(s): {:.2} us each, {:.0} us for {N} (worst {:.0})", took[30] / N as f64, took[30], took[59]);
+        }
+    }
 }

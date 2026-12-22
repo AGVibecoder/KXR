@@ -133,6 +133,8 @@ pub(crate) struct Shadow {
     /// the bytes go straight at each upload, with no copy and no wait on
     /// the copy queue. Null otherwise.
     direct: *mut u8,
+    /// A piece of a heap of ours, not made zeroed ([`placed_object`]).
+    placed: bool,
     /// Of a taken buffer's copy: a readback object (`crate::copyback`),
     /// whose ranges the lists declare written are copied back into title
     /// memory behind their submission.
@@ -2039,6 +2041,7 @@ impl Shadow {
             lines: None,
             uploaded: None,
             direct: std::ptr::null_mut(),
+            placed: false,
             readback: None,
             held: Default::default(),
         }
@@ -2266,18 +2269,26 @@ impl Shadow {
             .then(|| crate::cardmem::may_place(size).then(|| host()?.card_mapped_buffer_as(crate::hostmem::Pool::Copies, size, true)))
             .flatten()
             .flatten();
+        let mut placed = false;
         let (buffer, mapped) = match direct {
             Some((buffer, mapped)) => {
                 OBJ_DIRECT[0].fetch_add(1, Ordering::Relaxed);
                 (buffer, mapped)
             }
-            None => (host()?.uav_buffer(crate::hostmem::Pool::Copies, size)?, std::ptr::null_mut()),
+            None => match placed_object(len, size) {
+                Some(buffer) => {
+                    placed = true;
+                    (buffer, std::ptr::null_mut())
+                }
+                None => (host()?.uav_buffer(crate::hostmem::Pool::Copies, size)?, std::ptr::null_mut()),
+            },
         };
         crate::host::name(&buffer, || format!("buffer object {start:#x}+{len:#x}, uploaded"));
         // SAFETY: a live buffer.
         let gpu = unsafe { buffer.GetGPUVirtualAddress() };
         let mut shadow = Shadow::new(buffer, std::ptr::null_mut(), gpu, start, len);
         shadow.direct = mapped;
+        shadow.placed = placed;
         *shadow.watched.get_mut() = NOT_WATCHED;
         shadow.owned = true;
         shadow.uploaded = Some(object);
@@ -4138,6 +4149,11 @@ fn owned_upload_part(shadow: &Arc<Shadow>, why: Upload, at: u64, len: u64) {
 /// No upload memory could be made for the copy `shadow`'s upload: its bytes
 /// did not go up (counted; said once).
 fn no_upload(shadow: &Shadow) {
+    if shadow.placed
+        && let Some(zeros) = zeros_on_card()
+    {
+        clear(Clear { to: shadow.buffer.clone(), zeros, at: 0, len: shadow.len });
+    }
     if shadow.uploaded.is_some() {
         crate::bufobj::no_upload();
     } else if OWNED_UPLOADS[4].fetch_add(1, Ordering::Relaxed) == 0 {
@@ -4212,6 +4228,69 @@ fn owned_upload_held(
     }
     sends.sends.push(OwnedSend { copy: shadow.clone(), upload, offset, at, len, arena });
     OWNED_WAITING.store(true, Ordering::Release);
+}
+
+/// The largest buffer object whose copy is placed ([`placed_object`]).
+const PLACED_MOST: u64 = 1 << 20;
+
+/// Bytes of a copy to zero ahead of the next submission's lists.
+pub(crate) struct Clear {
+    pub(crate) to: ID3D12Resource,
+    pub(crate) zeros: ID3D12Resource,
+    pub(crate) at: u64,
+    pub(crate) len: u64,
+}
+
+static CLEARS: Mutex<Vec<Clear>> = Mutex::new(Vec::new());
+
+fn clear(clear: Clear) {
+    CLEARS.lock().unwrap_or_else(|e| e.into_inner()).push(clear);
+    OWNED_WAITING.store(true, Ordering::Release);
+}
+
+/// What waits to be zeroed, taken by the submission about to start, after
+/// [`owned_sends`]; its copies go ahead of that submission's uploads.
+pub(crate) fn clears() -> Vec<Clear> {
+    std::mem::take(&mut *CLEARS.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// [`PLACED_MOST`] zeros in the card's memory (a committed buffer, made
+/// zeroed, that nothing writes).
+fn zeros_on_card() -> Option<ID3D12Resource> {
+    static ZEROS: Mutex<Option<ID3D12Resource>> = Mutex::new(None);
+    let mut zeros = ZEROS.lock().unwrap_or_else(|e| e.into_inner());
+    if zeros.is_none() {
+        *zeros = host()?.uav_buffer(crate::hostmem::Pool::Copies, PLACED_MOST);
+    }
+    zeros.clone()
+}
+
+/// A small buffer object's copy, `len` bytes on `size`, as a piece of a heap
+/// of ours. Streaming makes and lets go of them by the hundred, most of 1 or
+/// 2 KB, and each committed was an allocation of the graphics kernel's: 475
+/// us to make and 230 to free on an RX 7900 XTX, against 2 so. A piece holds
+/// what lay there before: the object's bytes all go up before a list reads
+/// them, and what is past them is zeroed here, as in a committed buffer.
+/// None where it is not to be placed (`KXR37_PLACED_OBJECTS=0`, a big one).
+fn placed_object(len: u64, size: u64) -> Option<ID3D12Resource> {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let on = *ON.get_or_init(|| std::env::var("KXR37_PLACED_OBJECTS").as_deref() != Ok("0"));
+    if !on || size > PLACED_MOST {
+        return None;
+    }
+    let zeros = zeros_on_card()?;
+    let buffer = crate::heaps::lingering_buffer(
+        &host()?.device,
+        crate::heaps::Kind::Card,
+        crate::hostmem::Pool::Copies,
+        size,
+        windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_STATE_COMMON,
+        windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+    )?;
+    if size > len {
+        clear(Clear { to: buffer.clone(), zeros, at: len, len: size - len });
+    }
+    Some(buffer)
 }
 
 /// Whether uploads of taken buffers or buffer objects wait for a

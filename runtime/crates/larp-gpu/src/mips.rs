@@ -1853,9 +1853,17 @@ pub(crate) fn kept_bytes() -> u64 {
 }
 
 /// The store's look at the card's memory once a submission
-/// (`Host::mips_send`).
+/// (`Host::mips_send`). Not where a storage worker holds the lock, which
+/// the submission would wait for: every keep trims too, and the next
+/// submission looks again.
 pub(crate) fn submission() {
-    with_mips(|m| m.store.trim());
+    let g = match MIPS.try_lock() {
+        Ok(g) => g,
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => return,
+    };
+    let mut g = g;
+    g.get_or_insert_with(Mips::default).store.trim();
 }
 
 /// Diagnostics builds with `LARP_KEPT_CHECK=1` (read once): a change
@@ -2295,17 +2303,21 @@ thread_local! {
         const { std::cell::RefCell::new(VecDeque::new()) };
 }
 
-/// The drain sent the uploads queued ahead of `handle`'s exchange
+/// The drain sent the uploads queued ahead of the exchanges of `handles`
 /// (`Host::mips_send`, after its list is on the graphics queue): a loaded
 /// handle's levels are read on the card from here on ([`level_image`]),
 /// and its upload memory goes.
-pub(crate) fn sent(handle: u64) {
+pub(crate) fn sent(handles: impl Iterator<Item = u64>) {
+    // The upload memory goes once the lock is let go.
+    let mut gone = Vec::new();
     with_mips(|m| {
-        if let Ok(r) = record(m, handle)
-            && let Some(l) = r.loaded.as_mut()
-        {
-            l.unsent = None;
-            l.sent = true;
+        for handle in handles {
+            if let Ok(r) = record(m, handle)
+                && let Some(l) = r.loaded.as_mut()
+            {
+                gone.extend(l.unsent.take());
+                l.sent = true;
+            }
         }
     });
 }

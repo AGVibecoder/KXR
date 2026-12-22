@@ -380,8 +380,8 @@ namespace KestrelLauncher
         {
             var selected=PresetName();
             panel.Children.Add(Label("Built-in presets    /    "+selected));
-            foreach(string item in new[]{"Recommended|presetRecommended|Native FSR, full textures, fixed XeSS 2×",
-              "High FPS|presetHighFps|FSR Quality, lighter world detail, fixed XeSS 2×",
+            foreach(string item in new[]{"Recommended|presetRecommended|Native FSR 4.1, full textures, fixed XeSS 2×",
+              "High FPS|presetHighFps|FSR 4.1 Quality, lighter world detail, fixed XeSS 2×",
               "Console Default|presetConsole|Console graphics with high global illumination",
               "Set settings ingame|presetInGame|Adjust graphics with F10 and advanced settings with F11"}) {
                 var p=item.Split('|');

@@ -820,6 +820,7 @@ pub(crate) fn references(object: &impl Interface) -> u32 {
 /// names any more (copies of windows of title memory).
 fn sweep() {
     tick();
+    crate::heaps::settle();
     // Staged views, every few frames (`crate::descriptor::stage`).
     crate::descriptor::stage::sweep();
     static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -7173,18 +7174,23 @@ impl Host {
         let (owned, up): (Vec<_>, Vec<_>) = owned_all
             .into_iter()
             .partition(|send| send.copy.readback().is_some());
+        let clears = crate::shadow::clears();
         let heap = if crate::heapfeed::queued() {
             crate::heapfeed::take_for_send(number)
         } else {
             None
         };
-        let total = pieces.len() + up.len() + heap.as_ref().map_or(0, |(q, _)| q.len());
+        let total = clears.len() + pieces.len() + up.len() + heap.as_ref().map_or(0, |(q, _)| q.len());
         if total > 0 {
             if !pieces.is_empty() {
                 crate::sparse::send(self);
                 self.copies_behind_tiles();
             }
             let mut copies: Vec<CopyRef<'_>> = Vec::with_capacity(total);
+            // Before any upload into the same buffers.
+            for c in &clears {
+                copies.push(CopyRef { class: CopyClass::Object, to: &c.to, from: &c.zeros, offset: 0, at: c.at, len: c.len });
+            }
             for c in &pieces {
                 copies.push(CopyRef {
                     class: c.class,
@@ -7225,7 +7231,7 @@ impl Host {
             let mut retired_bytes: usize = pieces
                 .iter()
                 .fold(0usize, |acc, c| acc.saturating_add(c.len as usize));
-            let mut retired_up: Vec<ID3D12Resource> = Vec::new();
+            let mut retired_up: Vec<ID3D12Resource> = clears.into_iter().map(|c| c.to).collect();
             let mut retired_shadows: Vec<std::sync::Arc<crate::shadow::Shadow>> =
                 Vec::with_capacity(up.len());
             for send in up {
@@ -7303,6 +7309,17 @@ impl Host {
     fn small_send(&self, number: u64) {
         let _zone = larp_tracy::zone!("small_send");
         let owned = if crate::shadow::owned_sends_waiting() { crate::shadow::owned_sends(number) } else { Vec::new() };
+        let clears = crate::shadow::clears();
+        if !clears.is_empty() {
+            let copies: Vec<CopyUp> = clears
+                .into_iter()
+                .map(|c| CopyUp { class: CopyClass::Object, to: c.to, from: c.zeros, offset: 0, at: c.at, len: c.len })
+                .collect();
+            self.copy_send(number, &copies);
+            for copy in copies {
+                retire(copy.to);
+            }
+        }
         if owned.is_empty() {
             return;
         }
@@ -7955,10 +7972,10 @@ impl Host {
             // the handle's entry: it is the entry from here on, before the
             // handle's slots are made again below.
             crate::texevents::handle_sent(*handle, hosted);
-            // A loaded handle's upload is on the queue ahead of anything
-            // sent from here on (`crate::mips::level_image`).
-            crate::mips::sent(*handle);
         }
+        // A loaded handle's upload is on the queue ahead of anything
+        // sent from here on (`crate::mips::level_image`).
+        crate::mips::sent(shows.iter().map(|(handle, _)| *handle));
         keep_small(number, (lease, list), Vec::new());
         if mip.is_none() {
             self.card_sent(crate::queues::GRAPHICS);
@@ -14207,15 +14224,15 @@ impl Meter {
                 making = crate::pipeline::making(),
                 busy = busy_text(busy),
             );
-            if let Some(zones) = crate::submitzones::report(frames) {
+            if let Some(zones) = crate::submitzones::report(line_frames) {
                 tracing::info!("submit path per frame, ms (all threads): {zones}");
                 let (objects, bytes) = crate::bufobj::at_submission_take();
                 tracing::info!(
                     "buffer objects sent at a submission (used under an open lock), per frame: {:.1} ({:.2} MB)",
-                    objects as f64 / frames,
-                    bytes as f64 / 1e6 / frames
+                    objects as f64 / line_frames,
+                    bytes as f64 / 1e6 / line_frames
                 );
-                let d = crate::shadow::DIRTY_COUNTS.each_ref().map(|c| c.swap(0, Ordering::Relaxed) as f64 / frames);
+                let d = crate::shadow::DIRTY_COUNTS.each_ref().map(|c| c.swap(0, Ordering::Relaxed) as f64 / line_frames);
                 if d[0] > 0.0 {
                     tracing::info!(
                         "buffer objects by written pages (LARP_OBJ_DIRTY), per frame: {:.1} uploads, {:.2} MB sent of {:.2} MB",

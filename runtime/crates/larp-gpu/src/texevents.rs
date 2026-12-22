@@ -798,24 +798,33 @@ struct Entry {
     chain: [u64; crate::writers::DEPTH],
 }
 
+/// By title slot. A submission's drain looks a few hundred slots up in these
+/// under the registry's lock, each a handful of times: hashed, as nothing
+/// reads them in order.
+type SlotMap<T> = std::collections::HashMap<u64, T, crate::host::FastHash>;
+
+/// Slots [`SlotMap`]s have room for from the start: growing a large one
+/// moves every entry under the registry's lock.
+const SLOTS_ROOM: usize = 1 << 16;
+
 #[derive(Default)]
 struct Registry {
     entries: BTreeMap<u64, Entry>,
     /// Title slots whose host slot shows a texture of the registry: by
     /// handle the view it was made from, and by address the handles and
     /// textures.
-    by_handle: BTreeMap<u64, Shown>,
+    by_handle: SlotMap<Shown>,
     /// Title slots whose record a texture event wrote (device 0x230 through
     /// [`placed`]: the title's own view slot of the texture), with that
     /// record's key (`descriptor::record_key`). A record copied into a slot
     /// is not the slot's own ([`hold`]).
-    written: BTreeMap<u64, u64>,
+    written: SlotMap<u64>,
     by_address: BTreeMap<u64, Vec<(u64, Arc<Hosted>)>>,
     /// Title slots whose host slot still shows a texture whose memory the
     /// title released ([`release`]): the view it was made from and the
     /// texture, until the slot is made again or made null ([`linger`]). The
     /// console's slot names the released memory until the title writes it.
-    lingering: BTreeMap<u64, (Shown, Arc<Hosted>)>,
+    lingering: SlotMap<(Shown, Arc<Hosted>)>,
     /// By mip handle, in the order exchanged: the entries that wait behind
     /// the handle's entry until a drain has sent their texture's copies
     /// ([`handle_shows`], [`handle_sent`]).
@@ -829,12 +838,27 @@ impl Registry {
     /// The title slot at `handle` is made from `view` of the texture
     /// `found` has, or (none) shows no texture of the registry.
     fn show(&mut self, handle: u64, view: &View, found: &Found) {
-        self.forget_slot(handle);
-        let (Ok((hosted, _)), View::Placed(_, resource, desc)) = (&found.texture, view) else { return };
+        let (Ok((hosted, _)), View::Placed(_, resource, desc)) = (&found.texture, view) else {
+            self.forget_slot(handle);
+            return;
+        };
         let at = address(desc);
         let mut words = [0; 10];
         words.copy_from_slice(&desc[..10]);
-        self.by_handle.insert(handle, Shown { address: at, key: crate::resource::placed_desc_key(resource), view: words });
+        let shown = Shown { address: at, key: crate::resource::placed_desc_key(resource), view: words };
+        // Made again at the address it shows (a mip handle's next levels, a
+        // refill): the same notes, of the new texture.
+        if let Some(old) = self.by_handle.get_mut(&handle)
+            && old.address == at
+            && let Some((_, was)) = self.by_address.get_mut(&at).and_then(|v| v.iter_mut().find(|(h, _)| *h == handle))
+        {
+            *old = shown;
+            *was = hosted.clone();
+            self.lingering.remove(&handle);
+            return;
+        }
+        self.forget_slot(handle);
+        self.by_handle.insert(handle, shown);
         self.by_address.entry(at).or_default().push((handle, hosted.clone()));
     }
 
@@ -883,7 +907,12 @@ static REGISTRY: Mutex<Option<Registry>> = Mutex::new(None);
 
 fn with_registry<R>(f: impl FnOnce(&mut Registry) -> R) -> R {
     let mut g = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
-    f(g.get_or_insert_with(Registry::default))
+    f(g.get_or_insert_with(|| {
+        let mut r = Registry::default();
+        r.by_handle.reserve(SLOTS_ROOM);
+        r.written.reserve(SLOTS_ROOM);
+        r
+    }))
 }
 
 /// An upload waiting for a drain.

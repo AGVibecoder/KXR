@@ -5,21 +5,51 @@
 
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
-## Download 1.4
+## Download 1.5
 
-[Windows installer · 118 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.4/KXR-1.4-Setup.exe) &nbsp; · &nbsp; [Portable ZIP · 217 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.4/KXR-1.4-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.4)
+[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.5/KXR-1.5-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.5/KXR-1.5-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.5)
 
-**2560 × 1080 ultrawide** is now available in the launcher and F10 under Display. Restart the game after changing resolution. Fresh installs detect this display size automatically.
+**Already on 1.4?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.5 in the same folder, then reopens.
 
-**Already on 1.4 and missing this option?** Close the game and launcher, then run the refreshed **KXR-1.4-Setup.exe** in your existing KXR folder. The version is still 1.4, so the updater won’t prompt you for this change.
+**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.5-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
 
-**Already on 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.4-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
-
-**Starting with 1.4**, KXR can download, verify and install the next stable update from the Play screen. Choose **Check for updates**, select the available version and confirm. KXR shows progress, updates the current folder and reopens. You can cancel during the download. The High FPS preset leaves your startup update preference alone.
-
-KXR 1.4 adds native ultrawide output at 2560 × 1080 and retains the 1.3 pipeline cache format. GPU or driver changes can still require new pipelines.
+KXR 1.5 keeps the 1.3 pipeline cache format. GPU or driver changes can still require new pipelines.
 
 Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
+
+## PC specs
+
+| Part | Minimum | Recommended |
+|---|---|---|
+| Processor | 6 cores | 6 cores or more. No 3D V-Cache needed |
+| Graphics card | 12 GB of video memory | 16 GB of video memory |
+| Memory | 16 GB | 32 GB |
+| Storage | SSD | SSD for the game and KXR, plus about 5 GB for the shader cache |
+
+You also need 64-bit Windows 10 version 2004 or later, .NET Framework 4.8 and a compatible Direct3D 12 graphics card and driver.
+
+**The minimum is an estimate we have not tested.** We have only run KXR 1.5 on one PC, with a Ryzen 9 5900X (no 3D V-Cache), a 24 GB Radeon RX 7900 XTX and 32 GB of memory, and KXR is tuned on that processor. At 2560 × 1440 FSR Native with Ultra texture streaming, it used up to 16 GB of video memory and 12 to 17 GB of system memory.
+
+Near the minimum, close other programs and start with the **High FPS** preset or a lower resolution.
+
+## Smoother driving in 1.5
+
+KXR 1.5 cuts the frame spikes that show up while new parts of the city stream in. Geometry and texture updates now do less work on the thread that every frame waits for.
+
+We ran the same seven-zone route on 1.3 and 1.5 at **2560 × 1440 FSR Native** with frame generation **off**, on a Ryzen 9 5900X (no 3D V-Cache) and a Radeon RX 7900 XTX.
+
+| Zone | Average FPS, 1.3 → 1.5 | 1% low FPS, 1.3 → 1.5 | Worst frame, 1.3 → 1.5 |
+|---|---:|---:|---:|
+| Island-road | 64.6 → 65.2 | 45.3 → 48.0 | 36 → 26 ms |
+| Downtown | 45.9 → 46.8 | 30.0 → 33.4 | 54 → 35 ms |
+| Coast | 48.4 → 49.6 | 38.0 → 38.8 | 30 → 31 ms |
+| Port-road | 52.0 → 53.4 | 33.6 → 39.0 | 45 → 28 ms |
+| House | 52.3 → 54.3 | 26.2 → 27.0 | 65 → 50 ms |
+| Fast-drive | 38.2 → 42.9 | 17.0 → 21.9 | 92 → 69 ms |
+| City-loop | 42.3 → 42.7 | 24.1 → 26.1 | 62 → 54 ms |
+| **Total** | **45.5 → 47.3** | **20.1 → 25.2** | **92 → 69 ms** |
+
+This is one pass per version on one PC. Differences of about 1 FPS can be chance, and your results will vary.
 
 ## Rendering and benchmarks from 1.3
 
@@ -74,7 +104,7 @@ This is a target. Real FPS can exceed it. At 2×, dropping below 36 real FPS put
 | Preset | Picture | Frame generation |
 |---|---|---|
 | Recommended | FSR Native, full textures, high volumetrics, vignetting off, depth of field off and motion blur off | Fixed XeSS 2× |
-| High FPS | FSR Quality and lighter world detail | Fixed XeSS 2× |
+| High FPS | FSR 4.1 Quality and lighter world detail | Fixed XeSS 2× |
 | Console Default | Game defaults with High global illumination | Off |
 | Set settings ingame | Keep current choices and edit them in game | Player controlled |
 

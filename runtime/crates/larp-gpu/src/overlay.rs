@@ -147,7 +147,7 @@ impl Panel {
 
 /// A place a panel is drawn at, each with a panel of its own: the middle
 /// of the output (the menu's, [`show`]), its top left corner
-/// ([`show_painted_in_corner`]) and the middle of its top ([`show_at_top`]).
+/// ([`show_ready_in_corner`]) and the middle of its top ([`show_at_top`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Place {
     Middle = 0,
@@ -174,6 +174,42 @@ pub type Painter = std::sync::Arc<dyn Fn(u32, u32) -> Option<(u32, u32, Vec<[u8;
 enum Content {
     Panel(Panel),
     Painted(Painter),
+    Ready(std::sync::Arc<Ready>),
+}
+
+/// A picture finished off the frame thread for one output and one squeeze ([`squeeze_of`]): the
+/// present only copies it. Squeezing it there made every repaint of the F9 panel a late frame.
+struct Ready {
+    output: (u32, u32),
+    squeezed: (u32, u32),
+    picture: std::sync::Arc<Picture>,
+}
+
+/// The output's size the corner's picture was last asked for, as `width << 32 | height`
+/// (0: not yet).
+static CORNER_OUTPUT: AtomicU64 = AtomicU64::new(0);
+
+/// Finishes `pixels` for `output` on the calling thread. Slow: call it with no lock held that
+/// the frame thread takes.
+fn ready_for(output: (u32, u32), (width, height): (u32, u32), pixels: Vec<[u8; 4]>) -> Option<Ready> {
+    if width == 0 || height == 0 || pixels.len() != (width * height) as usize {
+        return None;
+    }
+    let squeezed = squeeze_of(output.0, output.1);
+    let picture = std::sync::Arc::new(finished(width, height, pixels, squeezed));
+    Some(Ready { output, squeezed, picture })
+}
+
+/// Shows `ready` in the corner from the next present on.
+fn show_ready_in_corner(ready: Ready) {
+    put_content(Place::Corner, Content::Ready(std::sync::Arc::new(ready)));
+}
+
+/// The painted `pixels` as a picture squeezed by `squeezed` (in 4096ths).
+fn finished(width: u32, height: u32, pixels: Vec<[u8; 4]>, squeezed: (u32, u32)) -> Picture {
+    let rgb = pixels.iter().map(|&[r, g, b, _]| [r, g, b]).collect();
+    let picture = Picture { width, height, pixels: rgb, rgba: Some(pixels) };
+    squeeze(picture, squeezed.0 as f32 / 4096.0, squeezed.1 as f32 / 4096.0)
 }
 
 static SLOTS: [Slot; 3] = [const { Slot { shown: AtomicBool::new(false), panel: Mutex::new(None) } }; 3];
@@ -237,11 +273,6 @@ pub fn show_settings_card(card: SettingsCard) {
 /// Shows no panel in the middle from the next present on.
 pub fn hide() {
     take_away(Place::Middle);
-}
-
-/// Shows in the corner, from the next present on, the picture `painter` paints.
-pub(crate) fn show_painted_in_corner(painter: Painter) {
-    put_content(Place::Corner, Content::Painted(painter));
 }
 
 /// Shows no panel in the corner from the next present on.
@@ -627,9 +658,12 @@ fn picture(
     place: Place,
     drawn: u64,
     output: (u32, u32),
-    squeeze_by: (f32, f32),
+    squeezed: (u32, u32),
     draw: impl FnOnce(&Panel) -> Option<(Picture, u32)>,
-) -> Option<(u64, Picture, u32)> {
+) -> Option<(u64, std::sync::Arc<Picture>, u32)> {
+    if place == Place::Corner {
+        CORNER_OUTPUT.store((u64::from(output.0) << 32) | u64::from(output.1), Ordering::Relaxed);
+    }
     let (number, panel) = {
         let panel = SLOTS[place as usize].panel.lock().unwrap_or_else(|e| e.into_inner());
         let (number, panel) = panel.as_ref()?;
@@ -641,16 +675,17 @@ fn picture(
     match panel {
         Content::Panel(panel) => {
             let (picture, inset) = draw(&panel)?;
-            Some((number, picture, inset))
+            Some((number, std::sync::Arc::new(picture), inset))
         }
+        // (One made for another output waits for the next, made for this one.)
+        Content::Ready(ready) => (ready.output == output && ready.squeezed == squeezed)
+            .then(|| (number, ready.picture.clone(), 0)),
         Content::Painted(paint) => {
             let (width, height, pixels) = paint(output.0, output.1)?;
             if width == 0 || height == 0 || pixels.len() != (width * height) as usize {
                 return None;
             }
-            let rgb = pixels.iter().map(|&[r, g, b, _]| [r, g, b]).collect();
-            let picture = Picture { width, height, pixels: rgb, rgba: Some(pixels) };
-            Some((number, squeeze(picture, squeeze_by.0, squeeze_by.1), 0))
+            Some((number, std::sync::Arc::new(finished(width, height, pixels, squeezed)), 0))
         }
     }
 }
@@ -1031,7 +1066,7 @@ mod copy {
             };
             Some((squeeze(picture, fx, fy), inset))
         };
-        if let Some((number, picture, inset)) = picture(place, d.number, (width, height), (fx, fy), draw) {
+        if let Some((number, picture, inset)) = picture(place, d.number, (width, height), sq, draw) {
             if let Some(rgba) = picture.rgba.as_ref().filter(|_| super::blend::ready(host, format)) {
                 let pitch = u64::from(picture.width) * 4;
                 let (resource, data) = host.upload_buffer(crate::hostmem::Pool::Upload, pitch * u64::from(picture.height))?;
@@ -1136,6 +1171,45 @@ mod copy {
 #[cfg(test)]
 mod tests {
     use super::{Band, Panel, Row, Span, Tone};
+
+    /// The picture finished ahead is the one the present made itself, for its own output only.
+    #[test]
+    fn a_ready_picture_is_shown_for_its_output_only() {
+        use super::*;
+        let pixels: Vec<[u8; 4]> = (0..40u32 * 20).map(|i| [i as u8, (i / 7) as u8, (i / 3) as u8, 200]).collect();
+        let sq = (3072, 4096);
+        let ready = Ready { output: (2560, 1440), squeezed: sq, picture: std::sync::Arc::new(finished(40, 20, pixels.clone(), sq)) };
+        let painter: Painter = std::sync::Arc::new(move |_, _| Some((40, 20, pixels.clone())));
+        let none = |_: &Panel| None;
+        put_content(Place::Top, Content::Painted(painter));
+        let (_, was, _) = picture(Place::Top, 0, (2560, 1440), sq, none).expect("painted");
+        put_content(Place::Top, Content::Ready(std::sync::Arc::new(ready)));
+        let (number, now, _) = picture(Place::Top, 0, (2560, 1440), sq, none).expect("ready");
+        assert_eq!((now.width, now.height), (30, 20));
+        assert!(was.rgba == now.rgba && was.pixels == now.pixels);
+        assert!(picture(Place::Top, number, (2560, 1440), sq, none).is_none());
+        assert!(picture(Place::Top, 0, (1920, 1080), sq, none).is_none());
+        assert!(picture(Place::Top, 0, (2560, 1440), (4096, 4096), none).is_none());
+        take_away(Place::Top);
+    }
+
+    /// What finishing a full panel's picture takes (run by hand: `--ignored --nocapture`).
+    #[test]
+    #[ignore = "a timing"]
+    fn finishing_a_panel_timed() {
+        for sq in [(4096, 4096), (3072, 4096)] {
+            let mut took: Vec<f64> = (0..60)
+                .map(|_| {
+                    let pixels = vec![[90u8, 120, 30, 200]; 550 * 920];
+                    let at = std::time::Instant::now();
+                    std::hint::black_box(super::finished(550, 920, pixels, sq));
+                    at.elapsed().as_secs_f64() * 1000.0
+                })
+                .collect();
+            took.sort_by(f64::total_cmp);
+            println!("squeeze {sq:?}: median {:.2} ms, worst {:.2} ms", took[30], took[59]);
+        }
+    }
 
     fn row(spans: &[(u16, &str)]) -> Row {
         Row {

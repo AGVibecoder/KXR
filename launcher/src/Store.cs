@@ -43,7 +43,19 @@ namespace KestrelLauncher
             LoadSettings();
             ReadF10();
             LoadGraphicsDefaults();
-            if (ResolveSettings(null)) Save();
+            if (ResolveSettings(null) | MoveToFsr41()) Save();
+        }
+
+        // The presets named FSR Auto before they named FSR 4.1: move a player who is on one,
+        // once, so that Auto can still be chosen after.
+        private bool MoveToFsr41()
+        {
+            if (Get("ui_fsr41_base") == "1") return false;
+            _s["ui_fsr41_base"] = "1";
+            if (Get("upscaler") != "fsr") return true;
+            _s["upscaler"] = "fsr41";
+            if (!RecommendedActive() && !HighFpsActive()) _s["upscaler"] = "fsr";
+            return true;
         }
 
         // After a game session: read what the game saved and the defaults it captured.
@@ -469,7 +481,7 @@ namespace KestrelLauncher
             new[] { "reflection_opaque", "auto" }, new[] { "reflection_glass", "auto" }, new[] { "reflection_water", "auto" },
             new[] { "display_mode", "borderless" }, new[] { "fps", "off" },
             new[] { "hdr", "0" }, new[] { "hdr_paper_white", "150" },
-            new[] { "hdr_peak", "auto" }, new[] { "upscaler", "fsr" },
+            new[] { "hdr_peak", "auto" }, new[] { "upscaler", "fsr41" },
             new[] { "upscaler_mode", "native" }, new[] { "sharpening", "1" },
             new[] { "frame_generator", "xess" }, new[] { "frame_generation", "2x" },
             new[] { "mvfg_target", "off" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", "1.20" },
