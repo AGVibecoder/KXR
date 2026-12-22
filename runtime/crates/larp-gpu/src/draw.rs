@@ -1738,6 +1738,16 @@ type WatchSet = std::collections::HashSet<(u64, u64), crate::host::FastHash>;
 const WATCH_BUCKET_SHIFT: u32 = 20;
 const MAX_WATCH_BUCKETS: usize = 64;
 
+/// What the pass keeps of a slot that shows `view`, from its record at
+/// `handle` (none for a view that is no buffer's).
+fn picked(view: &crate::descriptor::View, handle: u64) -> Option<Picked> {
+    crate::descriptor::host::buffer_copy_watched(view).map(|(found, watch)| Picked {
+        copy: found.map(|((shadow, address, len), _)| (shadow.shared(), address, address + len)),
+        watch,
+        entry: crate::descriptor::entry_at(handle),
+    })
+}
+
 #[derive(Default)]
 struct Picks {
     passes: u64,
@@ -3872,7 +3882,31 @@ impl State {
         let resolved = elapsed();
         static CONSUME: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let consume = *CONSUME.get_or_init(|| std::env::var("KXR37_SWEEP_ONCE").as_deref()==Ok("1"));
-        if alive && !all && !consume {
+        // `KXR37_PARALLEL_SWEEP=1`: the looks at the slots, most of a pass
+        // when streaming names thousands of them, go to several threads.
+        // What is kept of them is still put in here, in slot order.
+        static PARALLEL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let parallel = *PARALLEL.get_or_init(|| std::env::var("KXR37_PARALLEL_SWEEP").as_deref() == Ok("1"));
+        // Summed over the threads, with the frame capture on only.
+        let timed = crate::hitches::capture_on();
+        let (make_ns, find_ns) = (AtomicU64::new(0), AtomicU64::new(0));
+        let mut looked = (parallel && alive && !all)
+            .then(|| {
+                host.sweep_parallel(heap, &slots, |index, handle| {
+                    let begun = timed.then(std::time::Instant::now);
+                    let view = host.mirror_sweep(index, handle, consume);
+                    let made = begun.map(|t| t.elapsed().as_nanos() as u64);
+                    let now = view.and_then(|view| picked(&view, handle));
+                    if let (Some(begun), Some(made)) = (begun, made) {
+                        make_ns.fetch_add(made, Ordering::Relaxed);
+                        find_ns.fetch_add(begun.elapsed().as_nanos() as u64 - made, Ordering::Relaxed);
+                    }
+                    now
+                })
+            })
+            .flatten();
+        let helped = elapsed();
+        if alive && !all && !consume && looked.is_none() {
             host.prepare_buffer_views(heap, &slots);
         }
         for (n, &index) in slots.iter().enumerate() {
@@ -3884,7 +3918,14 @@ impl State {
             let swept = (n >= named)
                 .then(|| (host.buffer_changed(index), crate::descriptor::stage::seq(), crate::descriptor::ended_count()));
             let handle = heap.handle(index);
-            let view = handle.and_then(|handle| host.mirror_sweep(index, handle, consume));
+            let done = looked.as_mut().map(|looked| looked[n].take());
+            let view = if done.is_some() { None } else { handle.and_then(|handle| host.mirror_sweep(index, handle, consume)) };
+            if done.is_some() && alive && n % 64 == 63 && crate::descriptor::host::device_removed().is_some() {
+                alive = false;
+                GONE.store(true, Ordering::Relaxed);
+                tracing::error!("host device: removed while buffer views of the heap were made on several threads");
+                crate::host::log_removal_context();
+            }
             let now = match (&view, handle) {
                 (Some(view), Some(handle)) => {
                     // Every 64 views while the device lives (a cheap query).
@@ -3915,7 +3956,7 @@ impl State {
                         Picked { copy, watch, entry: crate::descriptor::entry_at(handle) }
                     })
                 }
-                _ => None,
+                _ => done.flatten(),
             };
             // Still resolve every affected view. Keep the existing indexes only when
             // all fields, including the actual backing object and span, match.
@@ -4046,7 +4087,7 @@ impl State {
         if !batch.is_empty() { list.defer_heap_ranges(&batch); }
         let end = elapsed();
         if end >= 5000 && crate::hitches::capture_on() {
-            tracing::info!(locked,resolve=resolved-locked,indexing=indexed-resolved,
+            tracing::info!(locked,resolve=resolved-locked,looked=helped-resolved,make_us=make_ns.load(Ordering::Relaxed)/1000,find_us=find_ns.load(Ordering::Relaxed)/1000,indexing=indexed-helped,
                 spans_us=spanned-indexed,refresh=end-spanned,slots=slots.len(),unchanged,
                 buffers=spans.len(),all, written=why[0],released=why[1],changed=why[2],"KXR heap stages");
         }

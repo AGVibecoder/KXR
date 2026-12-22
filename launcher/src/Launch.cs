@@ -62,6 +62,9 @@ namespace KestrelLauncher
             env["KXR37_BUFFER_SUBMIT"] = "1";
             env["KXR37_GAMEPLAY_START"] = "1";
             env["KXR37_RECYCLE_CLEAN"] = "1";
+            // Streaming spikes: share the buffer view pass between threads, each slot once.
+            env["KXR37_PARALLEL_SWEEP"] = "1";
+            env["KXR37_SWEEP_ONCE"] = "1";
             env["LARP_UPLOAD_POOL"] = "1";
             env["LARP_WDDM_BATCH"] = "1";
             env["KXR37_GPU_DETILE"] = "adaptive";

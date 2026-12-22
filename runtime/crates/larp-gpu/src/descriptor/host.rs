@@ -27,6 +27,77 @@ fn prepare_lanes(count: usize, threads: usize) -> usize {
     (threads / 4).clamp(1, 4).min(count.div_ceil(256))
 }
 
+/// The fewest slots of a pass worth a second thread.
+const SWEEP_MIN: usize = 256;
+
+/// How many threads look at `count` slots ([`HostHeap::sweep_parallel`]).
+fn sweep_lanes(count: usize, threads: usize) -> usize {
+    if count < SWEEP_MIN || threads < 8 {
+        return 1;
+    }
+    (threads / 4).clamp(2, 4).min(count.div_ceil(SWEEP_MIN / 2))
+}
+
+/// The slots a thread takes at a time: the ones streaming fills lie side by
+/// side and cost the most, so equal shares would leave them to one thread.
+const SWEEP_BATCH: usize = 32;
+
+/// `each` of every job, on `lanes` threads (this one among them), in the
+/// jobs' order. The threads take small batches until none is left, so a
+/// thread that cannot start only leaves more to the others.
+fn in_order<J: Sync, T: Send>(jobs: &[J], lanes: usize, each: impl Fn(&J) -> T + Sync) -> Vec<T> {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut done: Vec<(usize, Vec<T>)> = Vec::new();
+        loop {
+            let from = next.fetch_add(SWEEP_BATCH, Relaxed);
+            if from >= jobs.len() {
+                return done;
+            }
+            let to = (from + SWEEP_BATCH).min(jobs.len());
+            done.push((from, jobs[from..to].iter().map(&each).collect()));
+        }
+    };
+    let work = &work;
+    let mut done = std::thread::scope(|scope| {
+        let helpers: Vec<_> = (1..lanes)
+            .filter_map(|_| {
+                let helper = move || {
+                    crate::host::frame_thread();
+                    work()
+                };
+                std::thread::Builder::new().name("kxr-sweep".into()).spawn_scoped(scope, helper).ok()
+            })
+            .collect();
+        let mut done = work();
+        for helper in helpers {
+            done.extend(helper.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
+        }
+        done
+    });
+    done.sort_unstable_by_key(|(from, _)| *from);
+    done.into_iter().flat_map(|(_, part)| part).collect()
+}
+
+#[test]
+fn sweep_answers_keep_the_order_of_the_slots() {
+    for count in [0usize, 1, 3, 255, 256, 1031, 4096] {
+        for lanes in 1..=4 {
+            let jobs: Vec<usize> = (0..count).collect();
+            assert_eq!(in_order(&jobs, lanes, |&n| n * 3), jobs.iter().map(|n| n * 3).collect::<Vec<_>>());
+        }
+    }
+}
+
+#[test]
+fn sweep_threads_stay_bounded() {
+    assert_eq!(sweep_lanes(255, 24), 1);
+    assert_eq!(sweep_lanes(256, 24), 2);
+    assert_eq!(sweep_lanes(4096, 6), 1);
+    assert_eq!(sweep_lanes(4096, 8), 2);
+    assert_eq!(sweep_lanes(4096, 64), 4);
+}
 fn prepare_chunks(pending: &[(u32, u64)], lanes: usize, prepare: impl Fn(&[(u32, u64)]) + Sync) {
     let prepare = &prepare;
     std::thread::scope(|scope| {
@@ -1741,6 +1812,27 @@ impl HostHeap {
         prepare_chunks(&pending, lanes, prepare);
     }
 
+    /// Looks at every slot of a pass with `pick` on up to four threads and
+    /// gives the answers in the order of `slots`. `None` where the pass is
+    /// too small, or the PC too narrow, to gain from it: the caller then
+    /// looks at them itself. `pick` may only do what draws being translated
+    /// at once already do (each slot is made under its own lock); what is
+    /// kept from pass to pass stays with the caller, in slot order.
+    pub(crate) fn sweep_parallel<T: Send>(
+        &self,
+        heap: &super::Heap,
+        slots: &[u32],
+        pick: impl Fn(u32, u64) -> Option<T> + Sync,
+    ) -> Option<Vec<Option<T>>> {
+        static THREADS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        let threads = *THREADS.get_or_init(|| std::thread::available_parallelism().map_or(1, usize::from));
+        let lanes = sweep_lanes(slots.len(), threads);
+        if lanes < 2 || self.sampler || cfg!(feature = "diagnostics") {
+            return None;
+        }
+        let jobs: Vec<(u32, Option<u64>)> = slots.iter().map(|&index| (index, heap.handle(index))).collect();
+        Some(in_order(&jobs, lanes, |&(index, handle)| pick(index, handle?)))
+    }
     pub(crate) fn mirror_sweep(&self, index: u32, handle: u64, consume: bool) -> Option<View> {
         self.make_from::<false>(index, handle, By::Draw, false, consume)
     }
