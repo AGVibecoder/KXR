@@ -9,17 +9,28 @@ KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows
 
 [Windows installer · 118 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.3/KXR-1.3-Setup.exe) &nbsp; · &nbsp; [Portable ZIP · 217 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.3/KXR-1.3-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.3)
 
+Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
+
 KXR 1.3 reduces the work the CPU does before the GPU can draw a busy scene. It also lets you run car paint and puddles at full resolution while keeping glass and water at half resolution.
 
 - **Frame pacing.** KXR shares the preparation of large draw batches across CPU threads and avoids repeating work when it updates ray-tracing geometry.
 - **Reflections.** In **Easy → Lighting**, choose Auto, Half or Full for each reflection group. With ray tracing enabled, restart the game to apply changes. Auto keeps the existing behavior.
 - **Crash reports.** The play log now identifies the KXR version. If you leave the launcher open, it shows the exit code when the game exits with an error, even after startup.
 
-On a Ryzen 9 5900X and Radeon RX 7900 XTX, **Recommended** at **2560 × 1440 FSR Native** with frame generation **off** averaged **45.5 FPS** with a **20.1 FPS 1% low**. We used **Ultra texture streaming** with full texture detail. Global illumination and volumetrics were High. Lighting, reflections, sun shadows and both ray-traced shadow settings were Low.
+### Recommended at native 1440p
+
+On a Ryzen 9 5900X and Radeon RX 7900 XTX, KXR 1.3 averaged **45.5 FPS** with a **20.1 FPS 1% low** across seven zones. We used **Recommended** at **2560 × 1440 FSR Native** with frame generation **off**.
+
+| Graphics setting | Value used |
+|---|---|
+| Texture streaming | **Ultra** |
+| Texture detail | Full |
+| Global illumination, volumetric quality and volumetric lighting | High |
+| Lighting, reflection quality and sun shadows | Low |
+| Ray-traced sun and local shadows | Low |
+| Car paint and puddles, glass and water reflection resolution | Auto |
 
 In a separate comparison against our 1.2 development build, 1% lows improved on Fast-drive and City-loop and dropped on Island-road. [See the settings, results for all seven zones and comparison limits](TEST-NOTES-1.3.md).
-
-Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
 
 ## Prepare more of the world before you drive
 

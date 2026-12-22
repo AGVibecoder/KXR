@@ -13,9 +13,18 @@ Compile all and both graphics presets keep their existing behavior. Recommended 
 
 ## Recommended at native 1440p
 
-On a Ryzen 9 5900X and Radeon RX 7900 XTX, **Recommended** at **2560 × 1440 FSR Native** with frame generation **off** averaged **45.5 FPS** with a **20.1 FPS 1% low**. We used **Ultra texture streaming** with full texture detail. Global illumination and volumetrics were High. Lighting, reflections, sun shadows and both ray-traced shadow settings were Low.
+On a Ryzen 9 5900X and Radeon RX 7900 XTX, KXR 1.3 averaged **45.5 FPS** with a **20.1 FPS 1% low** across seven zones. We used **Recommended** at **2560 × 1440 FSR Native** with frame generation **off**.
 
-One foreground pass covered 31,105 rendered frames over 684 seconds. The cap was 300 FPS. All three reflection controls were on Auto. The launcher normally enables XeSS 2× for this preset. We turned it off to measure rendered frames.
+| Graphics setting | Value used |
+|---|---|
+| Texture streaming | **Ultra** |
+| Texture detail | Full |
+| Global illumination, volumetric quality and volumetric lighting | High |
+| Lighting, reflection quality and sun shadows | Low |
+| Ray-traced sun and local shadows | Low |
+| Car paint and puddles, glass and water reflection resolution | Auto |
+
+One foreground pass covered 31,105 rendered frames over 684 seconds. The cap was 300 FPS. The launcher normally enables XeSS 2× for this preset. We turned it off to measure rendered frames.
 
 | Zone | Average FPS | 1% low FPS | P99 frame time | Worst frame |
 |---|---:|---:|---:|---:|
