@@ -70,3 +70,26 @@ $s.Set('allow_rt','0')
 $vars=$launch.Invoke($null,@($s,$false))
 if($vars['KXR_REFLECTIONS'] -ne '0' -or $vars['KXR_REFLECTION_LAYERS']){throw 'Reflection overrides remained active with RT disabled'}
 'PASS reflection defaults, persistence, startup, RT off and pipeline preparation'
+
+# The experimental buffer option: on unless turned off, kept by presets, launcher only.
+$flags='KXR37_HEAP_REUSE','KXR37_HEAP_EARLY'
+function Assert-Buffers($on,$what){
+    foreach($flag in $flags){
+        if(($launch.Invoke($null,@($s,$false))[$flag] -eq '1') -ne $on){throw "$flag is wrong: $what"}
+        if($launch.Invoke($null,@($s,$true))[$flag]){throw "$flag entered pipeline preparation"}
+    }
+}
+if($s.Get('buffer_reuse') -ne '1'){throw 'The buffer option is not on by default'}
+Assert-Buffers $true 'default'
+$s.Set('buffer_reuse','0')
+$s=Read-TestProfile
+Assert-Buffers $false 'turned off'
+$s.ApplyHighFps(); $s.ApplyRecommended()
+$s=Read-TestProfile
+if($s.Get('buffer_reuse') -ne '0'){throw 'A preset changed the buffer option'}
+$s.WriteEasyMenu()
+if((Get-Content "$dir\data\7952987A\kxr-easy.tsv" -Raw) -match 'buffer_reuse'){throw 'Buffer reuse was offered in the game, where it cannot apply'}
+$s.Set('buffer_reuse','1')
+$s=Read-TestProfile
+Assert-Buffers $true 'turned on again'
+'PASS experimental buffer option'

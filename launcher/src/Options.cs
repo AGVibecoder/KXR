@@ -310,6 +310,8 @@ namespace KestrelLauncher
             Add("preload_threads", "Compile threads", Kind.Choice, "high",
                 "How many CPU threads build shaders at the start.",
                 C("High", "high"), C("Max", "max"), C("Medium", "medium"), C("Low", "low"));
+            Toggle("buffer_reuse", "Smoother driving (experimental)", true,
+                "Prepares buffers earlier and skips repeated work on ones that did not change. In our fast driving tests frame-to-frame jitter dropped by about 20%, with no FPS gain and no improvement when standing still. Restart the game to apply. Turn it off if you see flickering or missing objects.");
             Toggle("high_fps_detail", "Lighter world detail", false,
                 "Sets object and grass distance to 0.75, small object culling to 1, trees and particles to medium, vehicle bias to 0.5 and detailed cars to 1. Switching off restores game defaults for these seven values.");
             Add("lod_scale", "Object detail distance", Kind.Choice, InGame, "How far detailed models are drawn (1 = game default). Lower means fewer draws; pop-in comes closer.",
@@ -334,7 +336,7 @@ namespace KestrelLauncher
                 C("Automatic", "auto"), C("Mouse and keyboard", "mnk"), C("Controller", "pad"));
             Add("prompts", "Button prompts", Kind.Choice, "auto", "Which buttons the game shows.",
                 C("Automatic", "auto"), C("Keyboard", "keys"), C("Xbox", "xbox"), C("PlayStation", "playstation"));
-            Add("first_person", "First-person view", Kind.Choice, InGame, "F7 switches the view in game version 1.0.2.1.", G(), C("Off","off"), C("On","on"));
+            Add("first_person", "First-person view", Kind.Choice, InGame, "F2 switches the view in game version 1.0.2.1.", G(), C("Off","off"), C("On","on"));
 
             // Advanced
 

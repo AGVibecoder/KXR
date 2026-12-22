@@ -5,15 +5,15 @@
 
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
-## Download 1.5
+## Download 1.6
 
-[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.5/KXR-1.5-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.5/KXR-1.5-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.5)
+[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.6/KXR-1.6-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.6/KXR-1.6-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.6)
 
-**Already on 1.4?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.5 in the same folder, then reopens.
+**Already on 1.4 or 1.5?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.6 in the same folder, then reopens.
 
-**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.5-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
+**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.6-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
 
-KXR 1.5 keeps the 1.3 pipeline cache format. GPU or driver changes can still require new pipelines.
+KXR 1.6 keeps the 1.3 pipeline cache format. GPU or driver changes can still require new pipelines.
 
 Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
 
@@ -28,11 +28,26 @@ Both packages include the same runtime and graphics libraries. The native launch
 
 You also need 64-bit Windows 10 version 2004 or later, .NET Framework 4.8 and a compatible Direct3D 12 graphics card and driver.
 
-**The minimum is an estimate we have not tested.** We have only run KXR 1.5 on one PC, with a Ryzen 9 5900X (no 3D V-Cache), a 24 GB Radeon RX 7900 XTX and 32 GB of memory, and KXR is tuned on that processor. At 2560 × 1440 FSR Native with Ultra texture streaming, it used up to 16 GB of video memory and 12 to 17 GB of system memory.
+**The minimum is an estimate we have not tested.** We have only run KXR 1.6 on one PC, with a Ryzen 9 5900X (no 3D V-Cache), a 24 GB Radeon RX 7900 XTX and 32 GB of memory, and KXR is tuned on that processor. At 2560 × 1440 FSR Native with Ultra texture streaming, KXR 1.5 used up to 16 GB of video memory and 12 to 17 GB of system memory.
 
 Near the minimum, close other programs and start with the **High FPS** preset or a lower resolution.
 
-## Smoother driving in 1.5
+## Smoother driving in 1.6
+
+KXR now prepares buffers on a helper thread while the game is still building the frame, and skips repeated work on ones that did not change. The frame then waits less for that step.
+
+We compared the same 1.6 build with this on and off, two fast drives each, at **2560 × 1440 FSR Native** with frame generation **off**:
+
+| Fast drive | Off | On |
+|---|---:|---:|
+| Frame-to-frame jitter | 4.04 / 4.10 ms | **3.22 / 3.21 ms** |
+| Stutters | 106 / 124 | **64 / 78** |
+| Wait for draw lists | 5.72 / 5.77 ms | **2.59 / 2.77 ms** |
+| Average FPS | 44.3 / 44.6 | 43.2 / 44.6 |
+
+It makes fast driving more even. It does not raise FPS, and we saw no improvement when standing still. This feature is new: if you see flickering or missing objects, turn off **Settings → Advanced → Experimental → Smoother driving** and restart the game.
+
+## Fewer spikes in 1.5
 
 KXR 1.5 cuts the frame spikes that show up while new parts of the city stream in. Geometry and texture updates now do less work on the thread that every frame waits for.
 

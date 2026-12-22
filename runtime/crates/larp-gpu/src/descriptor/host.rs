@@ -1423,6 +1423,11 @@ impl HostHeap {
         std::mem::take(&mut *changed).into_iter().collect()
     }
 
+    /// How many slots the next [`HostHeap::buffer_changes`] gives.
+    pub(crate) fn buffer_changes_waiting(&self) -> usize {
+        self.changed.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+
     /// Whether title slot `index` is among those the next
     /// [`HostHeap::buffer_changes`] gives.
     #[cfg(feature = "diagnostics")]

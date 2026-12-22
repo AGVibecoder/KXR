@@ -12019,6 +12019,8 @@ impl HostList {
     // callbacks or additional locks while holding the deferred queue.
     pub(crate) fn defer_heap_ranges(&self, ranges: &[(&std::sync::Arc<crate::shadow::Shadow>, u64, u64)]) {
         let mut deferred = self.deferred();
+        deferred.refreshed.reserve(ranges.len());
+        deferred.copies.reserve(ranges.len());
         for &(shadow, from, size) in ranges {
             let len = shadow.heap_refresh_len(from, size);
             let address = from as usize;

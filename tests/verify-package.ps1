@@ -18,7 +18,7 @@ foreach($entry in $all){
 }
 "PASS $($all.Count) files matched the clean stage"
 $asm=[Reflection.Assembly]::LoadFrom("$dir\KXR.exe")
-if($asm.GetName().Version.ToString() -ne '1.5.0.0'){throw 'Wrong launcher'}
+if($asm.GetName().Version.ToString() -ne '1.6.0.0'){throw 'Wrong launcher'}
 $launch=$asm.GetType('KestrelLauncher.Launch')
 $flags=[Reflection.BindingFlags]'Static,NonPublic'
 $checkXeSS=$launch.GetMethod('VerifyXeSS',$flags)

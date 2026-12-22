@@ -65,6 +65,12 @@ namespace KestrelLauncher
             // Streaming spikes: share the buffer view pass between threads, each slot once.
             env["KXR37_PARALLEL_SWEEP"] = "1";
             env["KXR37_SWEEP_ONCE"] = "1";
+            // Experimental: keep what did not change of that pass from frame to frame,
+            // and look at new buffer views before the frame waits for it.
+            if (!preloadOnly && st.Get("buffer_reuse") == "1") {
+                env["KXR37_HEAP_REUSE"] = "1";
+                env["KXR37_HEAP_EARLY"] = "1";
+            }
             env["LARP_UPLOAD_POOL"] = "1";
             env["LARP_WDDM_BATCH"] = "1";
             env["KXR37_GPU_DETILE"] = "adaptive";

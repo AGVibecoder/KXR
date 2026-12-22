@@ -50,7 +50,7 @@ namespace KestrelLauncher
                 new Advanced("rt", "Shadows & lighting", "sun_atlas", "directional_shadow_quality", "hair_shadows", "light_rt", "rt_sun_shadows", "rt_local_shadows", "rt_lod_light_shadows", "rt_dynamic_shadows", "bvh_quality", "reflection_quality", "gi_quality", "volumetrics_quality", "volumetrics_lighting", "volumetrics_full_res"),
                 new Advanced("world", "World detail", "tree_mesh_range", "high_fps_detail", "lod_scale", "small_cull", "grass", "trees", "vehicle_bias", "vehicle_hd", "vehicle_tex", "particles"),
                 engine,
-                new Advanced("experimental", "Experimental", "base_quality_profile", "graphics_quality_preset", "texture_quality", "desired_fps"),
+                new Advanced("experimental", "Experimental", "buffer_reuse", "base_quality_profile", "graphics_quality_preset", "texture_quality", "desired_fps"),
                 new Advanced("shaders", "Shaders", "pipeline_mode", "preload_threads") { cache = true },
                 new Advanced("controls", "Controls", "ds_touchpad", "controls", "prompts", "first_person"),
                 new Advanced("launcher", "Launcher & mods", "after_launch", "check_updates", "mods_enabled")
@@ -109,6 +109,7 @@ namespace KestrelLauncher
             switch (key) {
                 case "game_dir": case "console": case "after_launch": case "check_updates":
                 case "mods_enabled": case "pipeline_mode": case "preload_threads":
+                case "buffer_reuse": // read once when the game starts
                     return false;
                 default:
                     return Opts.ByKey.ContainsKey(key) && Opts.Get(key).Choices != null
