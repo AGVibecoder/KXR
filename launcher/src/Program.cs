@@ -733,7 +733,6 @@ namespace KestrelLauncher
             parts.Add(Label("frame_generator") + " " + Label("frame_generation") + ", target " + Label("mvfg_target"));
             parts.Add(_st.Get("light_rt") == "1" ? "lighter ray tracing" : "RT local shadows " + Label("rt_local_shadows"));
             parts.Add("cap " + Label("fps"));
-            if (_st.Get("vsync") == "1") parts.Add("V-Sync");
             return string.Join(", ", parts.Where(x => !string.IsNullOrWhiteSpace(x)).ToArray());
         }
 

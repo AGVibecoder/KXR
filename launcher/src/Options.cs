@@ -80,13 +80,6 @@ namespace KestrelLauncher
         }
 
         public static Opt Get(string key) { return ByKey[key]; }
-        public static readonly List<string> AtlasKeys = new List<string>();
-        private static void AtlasToggle(string key, bool def)
-        {
-            AtlasKeys.Add(key);
-            string label = key.Replace('_', ' ');
-            Toggle(key, char.ToUpperInvariant(label[0]) + label.Substring(1), def, "Atlas Package option LARP_" + key.ToUpperInvariant());
-        }
 
         static Opts()
         {
@@ -109,23 +102,16 @@ namespace KestrelLauncher
             Add("hud_scale", "HUD scale", Kind.Choice, InGame,
                 "Size of the lower-left radar on ultrawide displays.",
                 G(), C("50%","50%"),C("75%","75%"),C("100%","100%"),C("125%","125%"),C("150%","150%"));
-            Add("hud_edge", "Custom - towards edge", Kind.Choice, "100%",
-                "Custom HUD only. 0% keeps the radar in the centered 16:9 area. 100% moves it to the left edge.",
-                C("0%","0%"),C("25%","25%"),C("50%","50%"),C("75%","75%"),C("100%","100%"));
-            Add("hud_bottom", "Custom - bottom margin", Kind.Choice, "0%",
-                "Custom HUD only. Raise the radar by a percentage of the screen height.",
-                C("0%","0%"),C("2%","2%"),C("4%","4%"),C("6%","6%"),C("8%","8%"),C("10%","10%"));
             Add("display_mode", "Display mode", Kind.Choice, "borderless",
                 "Borderless is a window the size of the screen: quick to alt-tab out of.",
                 C("Borderless", "borderless"), C("Fullscreen", "fullscreen"), C("Windowed", "windowed"));
             Add("fps", "FPS cap", Kind.Choice, DefaultFpsCap,
-                "Choose a frame rate limit. Max requests 300 FPS. This leaves the VISE tick rate unchanged.",
-                C("30 FPS", "30"), C("40 FPS", "40"), C("60 FPS", "60"),
+                "Limits real frames only. Generated frames come on top, so pair this with a variable framegen target at your refresh rate. Max requests 300 FPS. This leaves the VISE tick rate unchanged.",
+                C("30 FPS", "30"), C("40 FPS", "40"), C("60 FPS", "60"), C("75 FPS", "75"),
                 C("120 FPS", DefaultFpsCap), C("240 FPS", "240"), C("Max (300 FPS)", "off"));
             Add("desired_fps", "Desired FPS", Kind.Choice, InGame,
                 "Off leaves the game's preference unchanged. A selected value applies on launch. Its effect on performance is unverified.",
                 C("Off", InGame), C("30 fps", "30"), C("40 fps", "40"), C("60 fps", "60"));
-            Toggle("vsync", "V-Sync", false, "No tearing; caps the frame rate at the screen's refresh rate.");
             Toggle("hdr", "HDR", false, "HDR10 output requires Windows HDR. Restart the game after changing HDR settings.");
             Add("hdr_paper_white", "HDR interface brightness", Kind.Choice, "150",
                 "Brightness of the interface in nits on HDR output. Applies at startup.",
@@ -142,9 +128,6 @@ namespace KestrelLauncher
                 "Render size while upscaling: native 1.0, ultra quality 0.77, quality 0.67, balanced 0.58, performance 0.5, ultra performance 0.33.",
                 G(), C("Native", "native"), C("Ultra quality", "ultra quality"), C("Quality", "quality"),
                 C("Balanced", "balanced"), C("Performance", "performance"), C("Ultra performance", "ultra performance"));
-            Add("title_taa", "Game TAA", Kind.Choice, "off",
-                "Temporal anti-aliasing smooths edges across frames. Enabling this switches away from external upscaling. Applies on next launch.",
-                C("Off", "off"), C("On", "on"));
             Add("sharpening", "Sharpening", Kind.Choice, InGame, "How much the upscaled picture is sharpened.",
                 G(), C("Off", "off"), C("0.1"), C("0.2"), C("0.3"), C("0.4"), C("0.5"), C("0.6"), C("0.7"), C("0.8"), C("0.9"), C("1"));
             Add("frame_generation", "Frame generation", Kind.Choice, InGame,
@@ -204,18 +187,10 @@ namespace KestrelLauncher
                 G(), C("Off","off"), C("On","on"));
             AddEngineVals("graphics_quality_preset", "Graphics quality index (experimental)", "The game accepts this index. A visual effect has not been confirmed.", "0","1","2","3");
             AddEngineQuality("texture_quality", "Texture quality (experimental)", "The game accepts this value. A visual effect has not been confirmed. Use Texture detail for streaming resolution.");
-            Add("contrast", "Contrast", Kind.Choice, InGame, "Validated picture contrast multiplier (0.75 to 1.25). Works in both SDR and HDR10.",
-                G(), C("0.85"), C("0.90"), C("0.95"), C("1.00"), C("1.05"), C("1.10"), C("1.15"), C("1.20"));
             Add("saturation", "Saturation", Kind.Choice, InGame, "Adjust colour intensity in SDR and HDR10. 1.00 keeps the original colours. Recommended uses 1.20. Unavailable in the separate OptiScaler runtime.",
                 G(), C("0.75"), C("0.85"), C("0.95"), C("1.00"), C("1.10"), C("1.20"), C("1.30"), C("1.40"));
-            Add("low_latency", "Low latency (Anti-Lag 2)", Kind.Choice, InGame,
-                "Cross-vendor predictive frame pacing (AMD Anti-Lag 2 control law) for AMD, Intel, and NVIDIA GPUs. Anti-Lag cuts render queue lag while preserving FPS; GPU Wait gives lowest latency (saved to settings.ini).",
-                G(), C("Off", "off"), C("Anti-Lag 2", "anti_lag"), C("GPU Wait", "gpu_wait"));
             Add("vignette", "Vignetting", Kind.Choice, InGame,
                 "Darkens the edges of the picture. Off removes the final vignette. Changes apply on the next launch.",
-                G(), C("On", "on"), C("Off", "off"));
-            Add("heat_haze", "Heat haze", Kind.Choice, InGame,
-                "Atmospheric hot-air distortion pass. Off skips the full-screen HeatHaze GPU pass live (build 1.0.2.1; saved to settings.ini).",
                 G(), C("On", "on"), C("Off", "off"));
             Add("depth_of_field", "Depth of field", Kind.Choice, InGame,
                 "Blurs objects outside the camera focus distance. Off keeps more of the scene in focus. Changes apply on the next launch.",
@@ -255,24 +230,6 @@ namespace KestrelLauncher
                 G(), C("Low", "low"), C("Medium", "medium"), C("High", "high"), C("Ultra", "ultra"));
             Add("volumetrics_full_res", "Volumetric full resolution", Kind.Choice, InGame, "Ray-march volumetrics at unclamped full resolution (saved to settings.ini).",
                 G(), C("Off", "off"), C("On", "on"));
-            Toggle("weather_recovery", "Dynamic weather recovery", false, "Restore the weather cycle when scripted weather stays stuck. Experimental on supported game builds. Restart to apply. This does not force rain.");
-            Add("neural", "Neural rendering", Kind.Choice, InGame,
-                "DLSS 5 neural rendering over the upscaled picture, on AMD through the dlss5nr runtime. The number is the network's share of the picture's size: lower is faster. Needs an upscaler on.",
-                G(), C("Off", "off"), C("0.25"), C("0.33"), C("0.5"), C("0.75"), C("1"));
-            Add("neural_card", "Neural rendering for", Kind.Choice, "amd",
-                "Which version of DLSS 5 neural rendering is used. AMD: the dlss5nr port for Radeon cards. NVIDIA: a placeholder, not supported yet, so neural rendering stays off. The normal DLSS upscaler for NVIDIA cards is under Upscaler.",
-                C("AMD", "amd"), C("NVIDIA (not ready yet)", "nvidia"));
-            Add("neural_sync", "Neural sync", Kind.Choice, InGame,
-                "Every frame waits for the neural network, so nothing trails behind what moves. Costs frame rate: a lower neural resolution or the small network brings it back up.",
-                G(), C("On", "on"), C("Off", "off"));
-            Add("neural_style", "Neural style", Kind.Choice, InGame, "The look of the neural rendering.",
-                G(), C("Default", "default"), C("Natural", "natural"), C("Cinematic", "cinematic"));
-            Add("neural_strength", "Neural detail strength", Kind.Choice, InGame, "How strongly the network's detail is laid over the picture (1 = its own).",
-                G(), C("0.25"), C("0.5"), C("0.75"), C("1"), C("1.25"), C("1.5"), C("2"));
-            Add("neural_preset", "Neural network size", Kind.Choice, InGame, "Large: more detail, slower refreshes. Small: faster refreshes.",
-                G(), C("Default", "default"), C("Large", "large"), C("Small", "small"));
-            Add("neural_follow", "Neural follows motion", Kind.Choice, InGame, "Between refreshes the result follows the scene's motion (off: it trails behind moving things).",
-                G(), C("On", "on"), C("Off", "off"));
 
             // Engine (all remaining changeable title settings from settings.rs -> settings.ini)
             // Textures & Distance LOD
@@ -347,82 +304,12 @@ namespace KestrelLauncher
                 C("Türkçe", "tr"), C("简体中文", "zh-CN"), C("繁體中文", "zh-TW"), C("Español", "es"), C("Português (BR)", "pt-BR"));
 
             // Performance
-            AtlasKeys.Add("chunks");
-            Toggle("chunks", "Chunks", false, "Build nearby pipelines while moving. Turning this on switches Compile all to Standard. Selecting Compile all turns Chunks off.");
-            AtlasKeys.Add("chunks_active");
-            Toggle("chunks_active", "Chunk activity logs", false, "Records use over time. Works independently of the chunk loader.");
-            AtlasKeys.Add("chunks_release");
-            Toggle("chunks_release", "Release distant chunks", false, "Enables Chunks and releases distant pipelines. Enabling Chunks starts with release on.");
-            AtlasToggle("chunks_lead", true);
-            AtlasToggle("tex_links", false);
-            AtlasToggle("midlayer_budget", false);
-            AtlasToggle("vram_line", false);
-            AtlasToggle("shader_d2", false);
-            AtlasToggle("fixed_state_cache", true);
-            AtlasToggle("host_ia_cache", true);
-            AtlasToggle("delta_root_constants", true);
-            AtlasToggle("empty_work_skip", true);
-            AtlasToggle("entry_cache", true);
-            AtlasToggle("upload_pool", true);
-            AtlasToggle("wddm_batch", true);
-            AtlasToggle("dma_copy_coalesce", true);
-            AtlasKeys.Add("compute_chain");
-            Toggle("compute_chain", "Compute chain", false, "Basic compute barriers. Replaces Compute chain tex.");
-            AtlasKeys.Add("compute_chain_tex");
-            Toggle("compute_chain_tex", "Compute chain tex", true, "Extends Compute chain to compatible textures. Replaces the basic mode.");
-            AtlasKeys.Add("barrier_coalesce");
-            Toggle("barrier_coalesce", "Barrier coalesce", false, "Merge consecutive barriers without deferred graphics sync. Replaces Sync after compute.");
-            AtlasKeys.Add("sync_after_compute");
-            Toggle("sync_after_compute", "Sync after compute", true, "Includes barrier coalescing and defers graphics sync. Replaces Barrier coalesce.");
-            AtlasToggle("narrow_indirect", true);
-            AtlasToggle("scoped_copy_barrier", true);
-            AtlasToggle("deep_barriers", true);
-            AtlasToggle("copy_batch_barriers", true);
-            Toggle("opt_barrier_dedup", "Deduplicate global barriers", true, "Deduplicates and coalesces redundant global barriers per BarrierX call to cut amdxc64 flush overhead (LARP_OPT_BARRIER_DEDUP).");
-            Toggle("opt_draw_fast", "Fast draw path (PSO & layout cache)", true, "Dedupes descriptor seqlock reads, caches static layout shape, and skips duplicate PSO keeps per command list (LARP_OPT_DRAW_FAST).");
-            Toggle("opt_gpu_upload_staging", "4 MiB GPU_UPLOAD staging arenas", true, "Uses 4 MiB GPU_UPLOAD VRAM arenas sized for RDNA 3 Infinity Cache instead of 16 MiB system arenas (LARP_OPT_GPU_UPLOAD_STAGING).");
-            Toggle("kestrel_rt_sites", "RT site tables (58 of 64)", true, "Use Thanontos’ tables for 58 programs. Six stay on bundled shaders to avoid crashes. Off restores all replacements.");
-            Toggle("larp_texture_at_cache", "Texture lookup cache", true, "Reuse recent texture lookups on each CPU thread.");
-            Toggle("larp_copy_memo", "Buffer lookup cache", true, "Reuse buffer lookups within each command list.");
-            Toggle("larp_descriptor_stripes", "Descriptor lock striping", true, "Spread descriptor updates over more locks to reduce CPU contention.");
-            AtlasKeys.Add("rt_narrow_barriers");
-            Toggle("rt_narrow_barriers", "RT Narrow Barriers", true,
-                "Uses scoped ray tracing build barriers. Turning this off also turns off Parallel BLAS.");
-            AtlasKeys.Add("rt_parallel_blas");
-            Toggle("rt_parallel_blas", "RT Parallel BLAS", true,
-                "Allows independent ray tracing structures to build in parallel. Enables Ray tracing and RT Narrow Barriers.");
-            AtlasToggle("smart_split", true);
-            AtlasKeys.Add("chunks_atlas");
-            Add("chunks_atlas", "Atlas pipeline tables", Kind.Choice, "0", "On and Atlas only enable Chunks and switch Compile all to Standard. Atlas only ignores learned cells.", C("Off", "0"), C("On", "1"), C("Atlas only", "only"));
-            AtlasKeys.Add("chunks_max");
-            AtlasKeys.Add("tex_atlas");
-            Add("tex_atlas", "Atlas texture map", Kind.Choice, "auto", "On enables the Mid-Layer budget for texture ranking. Automatic follows the budget switch.", C("Automatic", "auto"), C("On", "1"), C("Off", "0"));
-            Add("chunks_max", "Chunk pipeline limit", Kind.Text, "8000", "Maximum pipelines prepared for nearby cells.");
             Add("pipeline_mode", "Shader compiling", Kind.Choice, "compile-all",
                 "KXR retains known graphics pipelines and their predicted variants. New content can still introduce new pipelines.",
                 C("Compile all", "compile-all"));
             Add("preload_threads", "Compile threads", Kind.Choice, "high",
                 "How many CPU threads build shaders at the start.",
                 C("High", "high"), C("Max", "max"), C("Medium", "medium"), C("Low", "low"));
-            Toggle("pipeline_wait", "Anti-hitch shader wait", false, "Waits up to 8 ms for a shader being built instead of a longer stall.");
-            // Atlas Package v2.2 (Atlas, Mid-Layer, Loom; GPL-3.0-or-later): shader options and queue mode.
-            Add("native_f16", "Native FP16 math", Kind.Choice, "auto",
-                "Use native half precision for compatible operations on supported GPUs. Auto enables it on AMD. Changing this rebuilds shaders.",
-                C("Auto (AMD)", "auto"), C("On", "on"), C("Off", "off"));
-            Toggle("fast_permute", "Fast byte and register selection", true,
-                "Use SAS 1.6 shader translation for byte permutations and indexed reads. Changing this rebuilds shaders.");
-            Add("shader_loop_exit", "Shader loop exits", Kind.Choice, "auto",
-                "LARP_LOOP_EXIT: a loop stopped by its iteration limit leaves through its own exit, not a return inside the loop, so AMD's shader compiler keeps fewer registers live. " +
-                "Auto turns it on for AMD cards. Changing it recompiles shaders once.",
-                C("Auto (on for AMD)", "auto"), C("On", "on"), C("Off", "off"));
-            Add("shader_join_edges", "Shader join edges", Kind.Choice, "auto",
-                "LARP_JOIN_EDGES: empty edge blocks are dropped so a loop has one exit block, as Microsoft's compiler writes it. Exact: nothing else changes. " +
-                "Auto turns it on for AMD cards. Changing it recompiles shaders once.",
-                C("Auto (on for AMD)", "auto"), C("On", "on"), C("Off", "off"));
-            Toggle("one_queue", "Single GPU queue", false,
-                "LARP_ONE_QUEUE: the game's compute work runs on the graphics queue in submit order instead of a second queue. " +
-                "The Atlas Package recommends it on PC (measured on NVIDIA); off keeps Kestrel's two queues.");
-            Add("stream_budget", "Stream budget (MB)", Kind.Text, "default", "Memory for streamed assets; \"default\" lets the game choose.");
             Toggle("high_fps_detail", "Lighter world detail", false,
                 "Sets object and grass distance to 0.75, small object culling to 1, trees and particles to medium, vehicle bias to 0.5 and detailed cars to 1. Switching off restores game defaults for these seven values.");
             Add("lod_scale", "Object detail distance", Kind.Choice, InGame, "How far detailed models are drawn (1 = game default). Lower means fewer draws; pop-in comes closer.",
@@ -447,25 +334,10 @@ namespace KestrelLauncher
                 C("Automatic", "auto"), C("Mouse and keyboard", "mnk"), C("Controller", "pad"));
             Add("prompts", "Button prompts", Kind.Choice, "auto", "Which buttons the game shows.",
                 C("Automatic", "auto"), C("Keyboard", "keys"), C("Xbox", "xbox"), C("PlayStation", "playstation"));
-            Toggle("direct_mouse", "Direct mouse camera", true, "The camera follows the mouse 1:1, with no stick smoothing.");
-            Add("mouse_sens", "Mouse sensitivity", Kind.Text, "0.0015", "Camera turn per mouse count for the direct mouse camera.");
             Add("first_person", "First-person view", Kind.Choice, InGame, "F7 switches the view in game version 1.0.2.1.", G(), C("Off","off"), C("On","on"));
-            Toggle("kb_driving", "Keyboard driving", false, "W and S for gas and brake.");
-            Toggle("ds_triggers", "DualSense adaptive triggers", true, "Trigger resistance on a PlayStation 5 controller.");
 
             // Advanced
-            Add("fsr_dir", "FSR folder", Kind.Folder, "", "Folder with the FSR runtime DLLs (amd_fidelityfx_*.dll). Empty: bin\\fsr.");
-            Add("dlss_dir", "DLSS folder (NVIDIA)", Kind.Folder, "", "Folder with NVIDIA's DLSS upscaler and frame generation DLLs, for GeForce RTX cards. Empty: bin\\dlss.");
-            Add("neural_dir", "Neural rendering folder (AMD)", Kind.Folder, "", "Folder of the dlss5nr runtime (dlss5nr_runtime.dll) or the package above it. Empty: bin\\dlss5nr.");
-            Add("neural_dir_nvidia", "Neural rendering folder (NVIDIA)", Kind.Folder, "", "Placeholder: not supported yet. For NVIDIA's own DLSS 5 files later on. Empty: bin\\dlss5-nvidia.");
-            Toggle("diag_log", "Diagnostic log", false, "Writes logs\\diag-*.log: one line a second and every hitch.");
-            Toggle("diag_frames", "Diagnostic log: every frame", false, "A line for every frame in the diagnostic log.");
-            Toggle("cpu_profile", "CPU profile", false, "Writes where CPU time goes into the diagnostic log every 30 seconds. Costs a few % of one core.");
-            Add("overrides", "Extra launch variables", Kind.Text, "", "KEY=VALUE; KEY2=VALUE2. Performance rules still apply. Parallel BLAS enables RT Narrow Barriers. Alias sharing stays disabled.");
 
-            // New in the Kestrel launcher. The classic launcher keeps these as unknown keys.
-            Toggle("kestrel_gpu_memory", "GPU memory pool", true,
-                "Writes eligible geometry straight into a CPU-visible VRAM pool (AMD cards with 19 GiB or more and GPU upload heaps). Turn it off if you see instability or graphical issues.");
             Add("after_launch", "When the game starts", Kind.Choice, "close",
                 "What the launcher does once the game is running. The game keeps writing logs\\play.log either way.",
                 C("Close the launcher", "close"), C("Minimize", "minimize"), C("Stay open", "stay"));
@@ -473,8 +345,6 @@ namespace KestrelLauncher
                 "Check for stable releases when KXR opens. Choose Update on Play to install in this folder and restart KXR.");
             Toggle("mods_enabled", "Load mods", true,
                 "Loads every .dll and .asi in the mods folder when the game starts. Off passes LARP_NO_MODS=1.");
-            Add("mods_host_name", "Host name for mods", Kind.Text, "",
-                "Optional. Some mods only start inside a program they recognise: the game goes by this file name while mods load (LARP_HOST_NAME).");
         }
     }
     internal static class PerformanceRules
@@ -520,8 +390,6 @@ namespace KestrelLauncher
         {
             return list == "*" || list.Split(',').Contains(value == Opts.InGame ? "@default" : value);
         }
-        // A saved file has no click order. Preserve full preload and the
-        // effective barrier paths that the runtime would already have used.
         internal static bool Resolve(Dictionary<string, string> settings, string changed, Dictionary<string,string> inherited)
         {
             bool dirty = false;
@@ -542,89 +410,7 @@ namespace KestrelLauncher
             foreach (var r in Pairs)
                 if ((r[0] == "*" || r[0] == changed) && Matches(r[2], current(r[1])) && Matches(r[4], current(r[3])))
                     put(r[3], r[5] == "@default" ? Opts.InGame : r[5]);
-            // A direct click takes priority. A saved RT-off profile must stay RT-off.
-            if ((changed == "rt_parallel_blas" || changed == "rt_narrow_barriers") && get(changed) == "1")
-                put("allow_rt", "1");
-            if (get("allow_rt") == "0") {
-                put("rt_narrow_barriers", "0");
-                put("rt_parallel_blas", "0");
-            } else if (get("rt_parallel_blas") == "1" && get("rt_narrow_barriers") == "0") {
-                if (changed == "rt_narrow_barriers") put("rt_parallel_blas", "0");
-                else put("rt_narrow_barriers", "1");
-            }
-            // Only the Mid-Layer ranker consumes the Atlas texture map.
-            if (get("tex_atlas") == "1" && get("midlayer_budget") != "1") {
-                if (changed == "midlayer_budget") put("tex_atlas", "auto");
-                else put("midlayer_budget", "1");
-            }
-            bool child = (changed == "chunks_atlas" && get("chunks_atlas") != "0")
-                      || (changed == "chunks_release" && get("chunks_release") == "1");
-            if (child && get("chunks") != "1") {
-                put("chunks", "1");
-                put("chunks_release", "1");
-            }
-            if (changed == "chunks" && get("chunks") == "1") put("chunks_release", "1");
-            if (get("pipeline_mode") == "compile-all" && get("chunks") == "1") {
-                if (child || changed == "chunks") put("pipeline_mode", "default");
-                else put("chunks", "0");
-            }
-            if (get("chunks") != "1") {
-                put("chunks_release", "0");
-                put("chunks_atlas", "0");
-            } else if (!settings.ContainsKey("chunks_release")) put("chunks_release", "1");
-            // barriers.rs uses chain || chain_tex and coalesce || sync_after_compute.
-            if (get("compute_chain") == "1" && get("compute_chain_tex") == "1")
-                put(changed == "compute_chain" ? "compute_chain_tex" : "compute_chain", "0");
-            if (get("barrier_coalesce") == "1" && get("sync_after_compute") == "1")
-                put(changed == "barrier_coalesce" ? "sync_after_compute" : "barrier_coalesce", "0");
             return dirty;
-        }
-
-        internal static string Configure21(System.Collections.Specialized.StringDictionary env, Func<string, string> get)
-        {
-            var note = "Kestrel 3.6.0";
-            foreach (string key in new[] { "KESTREL_RT_SITES", "LARP_TEXTURE_AT_CACHE", "LARP_COPY_MEMO", "LARP_DESCRIPTOR_STRIPES" })
-            {
-                env[key] = get(key.ToLowerInvariant()) == "0" ? "0" : "1";
-                note += " " + key + "=" + env[key];
-            }
-            return note + Environment.NewLine;
-        }
-
-        internal static string Prepare(System.Collections.Specialized.StringDictionary env, bool preloadOnly)
-        {
-            Func<string, bool> on = k => {
-                string v = (env["LARP_" + k] ?? "").Trim();
-                return v == "1" || v.Equals("on", StringComparison.OrdinalIgnoreCase);
-            };
-            // Reconcile custom overrides after they have been merged into the launch environment.
-            // (Alias sharing is off in the runtime itself since 2.0: cardmem::share_pool.)
-            string noRt = (env["LARP_NO_RT"] ?? "").Trim().ToLowerInvariant();
-            if (on("NO_RT") || noRt == "true" || noRt == "yes") {
-                env["LARP_RT_PARALLEL_BLAS"] = "0";
-                env["LARP_RT_NARROW_BARRIERS"] = "0";
-            } else if (on("RT_PARALLEL_BLAS")) {
-                env["LARP_RT_NARROW_BARRIERS"] = "1";
-            }
-            if (on("TEX_ATLAS") || env["LARP_TEX_ATLAS"] == "true")
-                env["LARP_MIDLAYER_BUDGET"] = "1";
-            if (preloadOnly || on("PRELOAD") || on("PIPELINE_KEEP_ALL") || on("PIPELINE_BUILD_ALL"))
-                env["LARP_CHUNKS"] = "0";
-            if (!on("CHUNKS")) {
-                env["LARP_CHUNKS_RELEASE"] = "0";
-                env["LARP_CHUNKS_ATLAS"] = "0";
-            }
-            if (on("COMPUTE_CHAIN_TEX")) env["LARP_COMPUTE_CHAIN"] = "0";
-            if (on("SYNC_AFTER_COMPUTE")) env["LARP_BARRIER_COALESCE"] = "0";
-            // Only record known performance flags. Never log arbitrary environment values.
-            string[] keys = { "PIPELINE_KEEP_ALL", "PIPELINE_BUILD_ALL", "PIPELINE_USED_ONLY",
-                "CHUNKS", "CHUNKS_RELEASE", "CHUNKS_ACTIVE", "CHUNKS_ATLAS", "CHUNKS_LEAD",
-                "COMPUTE_CHAIN", "COMPUTE_CHAIN_TEX", "BARRIER_COALESCE", "SYNC_AFTER_COMPUTE",
-                "RT_NARROW_BARRIERS", "RT_PARALLEL_BLAS",
-                "SHADER_D2", "MIDLAYER_BUDGET", "TEX_LINKS", "NATIVE_F16", "FAST_PERMUTE" };
-            return "Performance settings: " + string.Join(" ", keys.Select(k =>
-                k + "=" + (env["LARP_" + k] == null ? "auto" :
-                (env["LARP_" + k] == "only" ? "only" : (on(k) ? "1" : "0")))).ToArray()) + Environment.NewLine;
         }
     }
 }

@@ -156,6 +156,29 @@ namespace KestrelLauncher
                 || key == "kxr_fg" || key.StartsWith("kxr_fg_") || key.StartsWith("kxr_flow");
         }
 
+        // Kestrel options that never reached this runtime. Old profiles and presets still list them.
+        private static readonly HashSet<string> Retired = new HashSet<string> {
+            "title_taa", "vsync", "hud_edge", "hud_bottom", "contrast", "low_latency", "heat_haze",
+            "weather_recovery", "neural", "neural_card", "neural_sync", "neural_style", "neural_strength",
+            "neural_preset", "neural_follow", "chunks", "chunks_active", "chunks_release", "chunks_lead",
+            "tex_links", "midlayer_budget", "vram_line", "shader_d2", "fixed_state_cache", "host_ia_cache",
+            "delta_root_constants", "empty_work_skip", "entry_cache", "upload_pool", "wddm_batch",
+            "dma_copy_coalesce", "compute_chain", "compute_chain_tex", "barrier_coalesce", "sync_after_compute",
+            "narrow_indirect", "scoped_copy_barrier", "deep_barriers", "copy_batch_barriers",
+            "opt_barrier_dedup", "opt_draw_fast", "opt_gpu_upload_staging", "kestrel_rt_sites",
+            "larp_texture_at_cache", "larp_copy_memo", "larp_descriptor_stripes", "rt_narrow_barriers",
+            "rt_parallel_blas", "smart_split", "chunks_atlas", "tex_atlas", "chunks_max", "pipeline_wait",
+            "native_f16", "fast_permute", "shader_loop_exit", "shader_join_edges", "one_queue", "stream_budget",
+            "direct_mouse", "mouse_sens", "kb_driving", "ds_triggers", "fsr_dir", "dlss_dir", "neural_dir",
+            "neural_dir_nvidia", "diag_log", "diag_frames", "cpu_profile", "overrides", "kestrel_gpu_memory",
+            "mods_host_name"
+        };
+        private static bool RetiredKey(string raw)
+        {
+            string key = raw.ToLowerInvariant();
+            return Retired.Contains(key.StartsWith("ui_f10_", StringComparison.Ordinal) ? key.Substring(7) : key);
+        }
+
         private static bool LabGenerator(string value)
         {
             switch (value.Trim().ToLowerInvariant().Replace(" ", "").Replace("-", "").Replace("_", "")) {
@@ -186,7 +209,7 @@ namespace KestrelLauncher
                         string k = line.Substring(0, eq).Trim().ToLowerInvariant();
                         string v = line.Substring(eq + 1).Trim();
                         if (k == "keep_pipelines") { if (v == "1") _s["pipeline_mode"] = "compile-all"; continue; }
-                        if (k == "hor_plus" || k == "game_dir" || k == "skip_intro" || k == "perf_overlay" || LabKey(k)) continue;
+                        if (k == "hor_plus" || k == "game_dir" || k == "skip_intro" || k == "perf_overlay" || LabKey(k) || RetiredKey(k)) continue;
                         if (k == "frame_generator") unavailable = LabGenerator(v);
                         Opt o;
                         _s[k] = Opts.ByKey.TryGetValue(k, out o) ? Normalize(o, v) : v;
@@ -217,12 +240,9 @@ namespace KestrelLauncher
                 if (gameDir.Length > 0)
                     File.WriteAllText(GameDirTxt, gameDir + Environment.NewLine, new UTF8Encoding(false));
 
-                string budget = Get("stream_budget").Trim();
-                if (budget.Length == 0) budget = "default";
                 File.WriteAllText(OptionsIni,
                     "; Managed by the launcher" + Environment.NewLine +
-                    "frame_rate = " + LaunchFrameRate + Environment.NewLine +
-                    "stream_budget = " + budget + Environment.NewLine, new UTF8Encoding(false));
+                    "frame_rate = " + LaunchFrameRate + Environment.NewLine, new UTF8Encoding(false));
 
                 var keys = new List<string>();
                 foreach (var k in Opts.ByKey.Keys) if (k != "game_dir") keys.Add(k);
@@ -602,6 +622,8 @@ namespace KestrelLauncher
                 string key = line.Substring(0, eq).Trim();
                 if (Personal(key)) continue;
                 if (key.Equals("perf_overlay", StringComparison.OrdinalIgnoreCase) || LabKey(key)) continue;
+                // The [game] section holds the game's own fields, some with the same names.
+                if (section == "launcher" && RetiredKey(key)) continue;
                 yield return new KeyValuePair<string, string[]>(section, new[] { key, line.Substring(eq + 1).Trim() });
             }
         }

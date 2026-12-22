@@ -52,7 +52,7 @@ namespace KestrelLauncher
                 if (key.StartsWith("LARP_AFMF", StringComparison.OrdinalIgnoreCase)
                     || key.StartsWith("LARP_KXR_FG", StringComparison.OrdinalIgnoreCase)
                     || key.StartsWith("LARP_KXR_FLOW", StringComparison.OrdinalIgnoreCase)) continue;
-                if (key == "KXR_NORMAL_WORKERS" || key.StartsWith("LARP_", StringComparison.Ordinal))
+                if (key.StartsWith("LARP_", StringComparison.Ordinal))
                     env[key] = line.Substring(at + 1);
             }
             string cache = CacheStorage.Current(st.AppDir);

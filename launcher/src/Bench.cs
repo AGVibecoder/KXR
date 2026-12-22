@@ -85,16 +85,13 @@ namespace KestrelLauncher
                 case "display_mode": return "borderless";
                 case "frame_generation": return "off";
                 case "fps": return "off";
-                case "vsync": case "hdr": case "mods_enabled": return "0";
-                case "diag_log": case "diag_frames": case "cpu_profile": return "0";
-                case "overrides": return "";
+                case "hdr": case "mods_enabled": return "0";
             }
             Opt o;
             return Opts.ByKey.TryGetValue(key, out o) ? o.Default : "";
         }
 
-        // The standard's switches, on top of what the launcher made of the defaults. The last
-        // seven are the benchmark's own; Kestrel ignores those it does not have.
+        // The standard's switches, on top of what the launcher made of the defaults.
         public static void ApplyStandard(System.Collections.Specialized.StringDictionary env)
         {
             env["LARP_FRAME_RATE"] = StandardFrameRate;
@@ -104,12 +101,6 @@ namespace KestrelLauncher
             env["LARP_VSYNC"] = "0";
             env["LARP_REFLEX"] = "off";
             env["LARP_FRAME_CAP"] = "off";
-            env["LARP_FRAME_PACING"] = "cap";
-            env["LARP_LATENT_SYNC"] = "0";
-            env["LARP_MAX_REFRESH"] = "0";
-            env["LARP_SOFT_SHADOWS_ABOVE_LOW"] = "1";
-            env["LARP_RT_SUN_ABOVE_LOW"] = "1";
-            env["LARP_RT_ULTRA"] = "off";
         }
 
         public static string StandardSetup(BenchRun run)
