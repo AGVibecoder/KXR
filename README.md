@@ -5,11 +5,19 @@
 
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
-## Download 1.2
+## Download 1.3
 
-Most of the updates in KXR 1.2 came from **Sousa’s review** and the fixes shared in the handoff. [See what changed in 1.2](https://github.com/AGVibecoder/KXR/releases/tag/v1.2).
+[Windows installer · 118 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.3/KXR-1.3-Setup.exe) &nbsp; · &nbsp; [Portable ZIP · 217 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.3/KXR-1.3-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.3)
 
-[Windows installer · 118 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.2/KXR-1.2-Setup.exe) &nbsp; · &nbsp; [Portable ZIP · 217 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.2/KXR-1.2-Portable.zip)
+KXR 1.3 reduces the work the CPU does before the GPU can draw a busy scene. It also lets you run car paint and puddles at full resolution while keeping glass and water at half resolution.
+
+- **Frame pacing.** KXR shares the preparation of large draw batches across CPU threads and avoids repeating work when it updates ray-tracing geometry.
+- **Reflections.** In **Easy → Lighting**, choose Auto, Half or Full for each reflection group. With ray tracing enabled, restart the game to apply changes. Auto keeps the existing behavior.
+- **Crash reports.** The play log now identifies the KXR version. If you leave the launcher open, it shows the exit code when the game exits with an error, even after startup.
+
+On a Ryzen 9 5900X and Radeon RX 7900 XTX, **Recommended** at **2560 × 1440 FSR Native** with frame generation **off** averaged **45.5 FPS** with a **20.1 FPS 1% low**. We used **Ultra texture streaming** with full texture detail. Global illumination and volumetrics were High. Lighting, reflections, sun shadows and both ray-traced shadow settings were Low.
+
+In a separate comparison against our 1.2 development build, 1% lows improved on Fast-drive and City-loop and dropped on Island-road. [See the settings, results for all seven zones and comparison limits](TEST-NOTES-1.3.md).
 
 Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
 
@@ -23,7 +31,7 @@ You can also run **Settings → Cache & tools → Build shader cache now** befor
 
 ## Choose a frame rate and let generation adjust
 
-**Recommended** and **High FPS** use fixed **XeSS 2×**. Both variable frame generation settings start **Off**. If you already use an earlier 1.2 build, select the preset again to apply the new defaults.
+**Recommended** and **High FPS** use fixed **XeSS 2×**. Both variable frame generation settings start **Off**. If you want to reset an older configuration to these defaults, select the preset again.
 
 To use a variable target, choose **Variable framegen FPS target** in Easy settings or F10. KXR asks for fewer generated frames when your real FPS goes up and more when it drops. Here is an example with a **72 FPS** target.
 
@@ -51,7 +59,7 @@ Presets keep your chosen resolution. Save and name your own presets in Easy or A
 
 ## Choose where the cache goes
 
-In **KXR 1.2**, choose a folder during setup or open **Settings → Cache & tools**. You can see cache usage and free space there. KXR uses the installation folder by default. Choose **Browse** to put shaders, pipelines, streamed data and images in a dedicated **KXR Cache** folder on a local drive.
+Choose a folder during setup or open **Settings → Cache & tools**. You can see cache usage and free space there. KXR uses the installation folder by default. Choose **Browse** to put shaders, pipelines, streamed data and images in a dedicated **KXR Cache** folder on a local drive.
 
 - **Move existing cache** starts on. KXR copies and checks files before removing verified originals. Turn it off to switch locations and keep the old files.
 - **Reset location** returns to the installation folder. If a custom drive is unavailable, uncheck **Move existing cache** before resetting.
@@ -61,14 +69,14 @@ In **KXR 1.2**, choose a folder during setup or open **Settings → Cache & tool
 
 ## Get started
 
-1. Choose **KXR-1.2-Setup.exe** or **KXR-1.2-Portable.zip** from [KXR 1.2](https://github.com/AGVibecoder/KXR/releases/tag/v1.2). Install or extract the entire folder to a writable location. Open **KXR.exe**.
+1. Install or extract the entire package to a writable location. Open **KXR.exe**.
 2. Select your compatible game build folder. KXR checks the required files. Import saves only if you want to.
 3. Choose a preset, confirm your resolution and press **Play**. Give the first pipeline build time to finish.
 
 > **First launch**
-> The game may crash the first time you run it. Reopen KXR and press **Play** again. If it crashes again, [report the problem](https://github.com/AGVibecoder/KXR/issues) and tell us what you saw just before the crash.
+> If the game crashes, save a copy of **logs/play.log** before restarting. Each launch replaces that file. Reopen KXR and press **Play** again. If it crashes again, [report the problem](https://github.com/AGVibecoder/KXR/issues) and tell us what you saw just before the crash.
 
-You need 64-bit Windows 10 version 2004 or later, .NET Framework 4.8 or later, a compatible Direct3D 12 GPU and driver, and your own compatible game files. Hardware support varies by graphics feature. The 1.2 launcher runs on Windows desktop controls without a browser runtime.
+You need 64-bit Windows 10 version 2004 or later, .NET Framework 4.8 or later, a compatible Direct3D 12 GPU and driver, and your own compatible game files. Hardware support varies by graphics feature. The launcher runs on Windows desktop controls without a browser runtime.
 
 | Key | In game |
 |---|---|
@@ -76,7 +84,13 @@ You need 64-bit Windows 10 version 2004 or later, .NET Framework 4.8 or later, a
 | **F10** | Change Easy settings. Confirmed edits carry back to the launcher. |
 | **F11** | Edit Advanced settings. Some changes take effect after a restart. |
 
+## What we checked in 1.3
+
+We verified a clean Windows install, an upgrade from 1.2 with sample saves and settings, and a fresh portable extraction. Both packages produced the same 310 application files. We also checked missing game files, missing XeSS libraries, cache moves and launcher error reporting. Gameplay testing covered one RX 7900 XTX system. Other GPU models and driver versions may behave differently.
+
 ## What we checked in 1.2
+
+Most of the updates in KXR 1.2 came from **Sousa’s review** and the fixes shared in the handoff. [See what changed in 1.2](https://github.com/AGVibecoder/KXR/releases/tag/v1.2).
 
 We tested installation and extraction in separate, clean folders on one Windows PC. Both launchers opened and closed twice, and both packages produced the same 310 application files. A live 1440p session on a Radeon RX 7900 XTX reached gameplay with XeSS frame generation.
 
@@ -117,6 +131,8 @@ KXR brings together the work of people who wrote the original runtime, improved 
 
 ### Runtime and rendering
 
+- **Redstone LRRLP, sov87, Thanos Larp and joeytho** contributed the reflection mapping, Ultra repair and per-surface resolution work adapted for KXR.
+
 - **CNF and the larp contributors** — Loading the program, emulating system services, translating graphics commands to Direct3D 12 and translating shaders.
 - **Marvisak and the VIctory contributors** — The original codebase behind larp.
 - **tyr0nsur and the Darner contributors** — Work on HDR10, controller support, input prompts and camera controls that carries through to this build.
@@ -142,4 +158,3 @@ Thank you to the staff and moderators of the GTA VI Modding Fluxer server for ke
 See the [full upstream contributor list](runtime/CREDITS.md) for additional credits.
 
 KXR is an independent community project. No game files are included. See [LICENSE](LICENSE) for the open-source code. Bundled third-party components have their own licenses.
-

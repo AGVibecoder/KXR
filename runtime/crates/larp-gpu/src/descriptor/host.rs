@@ -18,6 +18,52 @@ use crate::host::host;
 
 const MADE_STRIPES: usize = 1024;
 
+const PREPARE_MIN: usize = 512;
+
+fn prepare_lanes(count: usize, threads: usize) -> usize {
+    if count < PREPARE_MIN {
+        return 1;
+    }
+    (threads / 4).clamp(1, 4).min(count.div_ceil(256))
+}
+
+fn prepare_chunks(pending: &[(u32, u64)], lanes: usize, prepare: impl Fn(&[(u32, u64)]) + Sync) {
+    let prepare = &prepare;
+    std::thread::scope(|scope| {
+        let mut chunks = pending.chunks(pending.len().div_ceil(lanes));
+        let local = chunks.next().unwrap_or_default();
+        for chunk in chunks {
+            if std::thread::Builder::new().name("kxr-view".into()).spawn_scoped(scope, move || prepare(chunk)).is_err() {
+                prepare(chunk);
+            }
+        }
+        prepare(local);
+    });
+}
+
+#[test]
+fn view_preparation_visits_each_slot_once_before_returning() {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    let jobs: Vec<_> = (0..1031).map(|i| (i, u64::from(i) * 32)).collect();
+    let seen: Vec<_> = jobs.iter().map(|_| AtomicUsize::new(0)).collect();
+    prepare_chunks(&jobs, 4, |part| {
+        for &(i, handle) in part {
+            assert_eq!(handle, u64::from(i) * 32);
+            seen[i as usize].fetch_add(1, Relaxed);
+        }
+    });
+    assert!(seen.iter().all(|n| n.load(Relaxed) == 1));
+}
+
+#[test]
+fn view_preparation_stays_bounded() {
+    assert_eq!(prepare_lanes(511, 24), 1);
+    assert_eq!(prepare_lanes(512, 24), 2);
+    assert_eq!(prepare_lanes(513, 8), 2);
+    assert_eq!(prepare_lanes(8192, 6), 1);
+    assert_eq!(prepare_lanes(8192, 64), 4);
+}
+
 #[repr(align(64))]
 struct MadeStripe(Mutex<()>);
 
@@ -1640,7 +1686,7 @@ impl HostHeap {
     pub(crate) fn remake(&self, index: u32, handle: u64, by: By) {
         #[cfg(feature = "diagnostics")]
         super::RECORDS[super::REMADE].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let _ = self.make_from(index, handle, by, true, false);
+        let _ = self.make_from::<false>(index, handle, by, true, false);
     }
 
     /// [`HostHeap::mirror_by`] for a draw (`for_draw`), else as at the
@@ -1654,11 +1700,49 @@ impl HostHeap {
     /// views are made only for draws ([`By::Draw`]), which also copy their
     /// data: a host copy of a buffer is made on first use.
     pub(crate) fn mirror_by(&self, index: u32, handle: u64, by: By) -> Option<View> {
-        self.make_from(index, handle, by, false, false)
+        self.make_from::<false>(index, handle, by, false, false)
+    }
+
+    /// On streaming bursts, make independent pending descriptors before
+    /// the ordered sweep. No worker owns a command list or the Picks map.
+    /// The caller still re-reads every slot, including any title rewrites.
+    pub(crate) fn prepare_buffer_views(&self, heap: &super::Heap, slots: &[u32]) {
+        use std::sync::atomic::Ordering::Relaxed;
+        if slots.len() < PREPARE_MIN || self.sampler || cfg!(feature = "diagnostics") {
+            return;
+        }
+        static THREADS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        let threads = *THREADS.get_or_init(|| std::thread::available_parallelism().map_or(1, usize::from));
+        if threads < 8 {
+            return;
+        }
+        // Atomic hints only. Losing a race here costs a serial lookup.
+        let mut pending = Vec::new();
+        for &index in slots {
+            let i = index as usize;
+            if i < self.made.len() && self.made[i].load(Relaxed) == 0
+                && self.is_buffer.get(i >> 6).is_some_and(|w| w.load(Relaxed) & (1u64 << (i & 63)) != 0)
+                && let Some(handle) = heap.handle(index)
+            {
+                pending.push((index, handle));
+            }
+        }
+        let lanes = prepare_lanes(pending.len(), threads);
+        if lanes < 2 {
+            return;
+        }
+        // Sorted, unique slots. Limit the extra work to three helpers.
+        // On spawn failure we process that chunk on the calling thread.
+        let prepare = |chunk: &[(u32, u64)]| {
+            for &(index, handle) in chunk {
+                let _ = self.make_from::<true>(index, handle, By::Draw, false, false);
+            }
+        };
+        prepare_chunks(&pending, lanes, prepare);
     }
 
     pub(crate) fn mirror_sweep(&self, index: u32, handle: u64, consume: bool) -> Option<View> {
-        self.make_from(index, handle, By::Draw, false, consume)
+        self.make_from::<false>(index, handle, By::Draw, false, consume)
     }
 
     /// [`HostHeap::mirror_by`]; `again`: the record is taken for changed
@@ -1676,7 +1760,7 @@ impl HostHeap {
     /// another texture now (kept on it by a hold, `crate::texevents::hold`):
     /// any making of the record makes the slot, and a record of no view
     /// makes it null.
-    fn make_from(&self, index: u32, handle: u64, by: By, again: bool, consume: bool) -> Option<View> {
+    fn make_from<const PREPARE: bool>(&self, index: u32, handle: u64, by: By, again: bool, consume: bool) -> Option<View> {
         let _zone = larp_tracy::zone_fine!("views: mirror a title slot");
         let for_draw = by == By::Draw;
         // Diagnostics: the title slots device calls write (they must lie
@@ -1726,6 +1810,12 @@ impl HostHeap {
         // Generations start at 1, so a made slot's key is never 0.
         let key = u64::from(generation) << 32 | u64::from(i);
         let view = (tag == VIEW_TAG).then(|| view_at(i, generation)).flatten();
+        // A worker can only prepare a pending placed buffer SRV. Check under
+        // the slot lock, even if the earlier hint still looks current. Never
+        // process a free, texture, object, UAV or existing binding here.
+        if PREPARE && (prev_made != 0 || !matches!(&view, Some(View::Placed(false, r, _)) if r[0] == 1)) {
+            return None;
+        }
         // A slot the title freed while it showed a texture of
         // `crate::texevents`' registry keeps showing it until the title's
         // pool has it back, for the lists that may pick it by an index from

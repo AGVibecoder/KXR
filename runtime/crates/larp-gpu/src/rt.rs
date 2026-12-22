@@ -1047,14 +1047,14 @@ where
             Option<&'a R>,
         ),
     >,
-    B: Clone + 'a,
+    B: Clone + PartialEq + 'a,
     L: Clone + 'a,
     S: Clone + 'a,
     R: Clone + 'a,
 {
     let mut table = Vec::with_capacity(count * 2);
     let mut offsets = Vec::with_capacity(count);
-    let mut buffers = Vec::with_capacity(count);
+    let mut buffers = Vec::with_capacity(count.min(128));
     let mut leases = Vec::with_capacity(count);
     let mut spans = Vec::with_capacity(count);
     let mut ranges = Vec::with_capacity(count);
@@ -1064,7 +1064,12 @@ where
         }
         table.extend_from_slice(&[address, gpu]);
         offsets.push(offset);
-        buffers.push(buffer.clone());
+        // Adjacent addresses often share a block or slab. One strong
+        // reference keeps that whole buffer alive. Each entry still
+        // retains its own lease, span and range below.
+        if buffers.last() != Some(buffer) {
+            buffers.push(buffer.clone());
+        }
         if let Some(lease) = lease {
             leases.push(lease.clone());
         }
@@ -1115,7 +1120,8 @@ fn live() -> Arc<Live> {
         // Build the persistent arrays directly from the map. The old
         // intermediate tuple Vec cloned every resource and Arc, then
         // cloned the Arcs again into the arrays below.
-        let count = m.as_ref().map_or(0, |m| m.values().filter(|s| !s.top).count());
+        // Capacity only. Skip the separate walk to count bottom levels.
+        let count = m.as_ref().map_or(0, BTreeMap::len);
         let items = m
             .as_ref()
             .into_iter()
@@ -1145,7 +1151,10 @@ fn live() -> Arc<Live> {
         holds: Arc::new(Holds { buffers, leases, spans }),
     });
     TABLES.fetch_add(1, Ordering::Relaxed);
-    *kept = Some((at, live.clone()));
+    let retired = kept.replace((at, live.clone()));
+    drop(kept);
+    // Last-owner drops can release thousands of leases and ranges.
+    drop(retired);
     live
 }
 
@@ -2124,7 +2133,7 @@ pub(crate) fn built(list: usize, count: u32, descs: *const u8) {
     // Every description's scratch address (+0x28): each build's range ends where the next of
     // the call begins.
     let scratches: Vec<u64> = (0..count).map(|i| read::<u64>(descs as u64 + i * 80 + 0x28).unwrap_or(0)).collect();
-    let mut jobs = Vec::new();
+    let mut jobs = Vec::with_capacity(count.min(32) as usize);
     for i in 0..count {
         let d = descs as u64 + i * 80;
         let Some(dest) = read::<u64>(d).filter(|&a| a != 0) else { continue };
@@ -2510,7 +2519,9 @@ fn job(dest: u64, inputs: u64) -> Option<Job> {
         COPIES.with(|c| c.borrow_mut().push((copy, at, len)));
         return Some(job);
     }
-    let mut copies = Vec::new();
+    let capacity = count.min(MOST_GEOMETRIES).min(64) as usize;
+    let mut copies = Vec::with_capacity(capacity * 2);
+    job.geometries.reserve_exact(capacity);
     for i in 0..u64::from(count.min(MOST_GEOMETRIES)) {
         match geometry(at + i * 56, &mut copies) {
             Ok((g, decode, positions, transform, seen)) => {
@@ -2609,12 +2620,37 @@ struct Header {
     descs: u64,
 }
 
+// Only integer fields, with no gaps or trailing padding. Read a complete
+// description through the same checked title-memory path as individual fields.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct BuildHeader {
+    kind: u32,
+    flags: u32,
+    count: u32,
+    layout: u32,
+    descs: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct TriangleInput {
+    kind: u32,
+    flags: u32,
+    transform: u64,
+    index_format: u32,
+    vertex_format: u32,
+    indices: u32,
+    vertices: u32,
+    ib: u64,
+    vb: u64,
+    stride_word: u64,
+}
+
+const _: () = assert!(size_of::<BuildHeader>() == 24 && size_of::<TriangleInput>() == 56);
+
 fn header(at: u64) -> Result<Header, Refusal> {
-    let (Some(kind), Some(flags), Some(count), Some(layout), Some(descs)) =
-        (read::<u32>(at), read::<u32>(at + 4), read::<u32>(at + 8), read::<u32>(at + 12), read::<u64>(at + 16))
-    else {
-        return Err(Refusal::Unreadable);
-    };
+    let BuildHeader { kind, flags, count, layout, descs } = read(at).ok_or(Refusal::Unreadable)?;
     if count > 0 && layout != 0 {
         return Err(Refusal::Layout);
     }
@@ -2650,17 +2686,19 @@ struct Described {
 /// field is not 0, an index buffer where there is an index format, a vertex buffer where there
 /// are vertices) is `stand_in` here, the others 0.
 fn describe(g: u64, stand_in: u64) -> Result<Described, Refusal> {
-    let r = |at: u64| read::<u32>(at).ok_or(Refusal::Unreadable);
-    let r64 = |at: u64| read::<u64>(at).ok_or(Refusal::Unreadable);
-    if r(g)? != 0 {
+    let Some(TriangleInput {
+        kind, flags, transform, index_format, vertex_format, indices, vertices, ib, vb, stride_word,
+    }) = read(g) else {
+        // A shorter, non-triangle description is still refused by type.
+        return Err(if read::<u32>(g).is_some_and(|k| k != 0) {
+            Refusal::Procedural
+        } else {
+            Refusal::Unreadable
+        });
+    };
+    if kind != 0 {
         return Err(Refusal::Procedural);
     }
-    let flags = r(g + 4)?;
-    let transform = r64(g + 8)?;
-    let (index_format, vertex_format) = (r(g + 16)?, r(g + 20)?);
-    let (indices, vertices) = (r(g + 24)?, r(g + 28)?);
-    let (ib, vb) = (r64(g + 32)?, r64(g + 40)?);
-    let stride_word = r64(g + 48)?;
     // The console's stride is the low 15 bits; bit 15 swaps corners 0 and 2 of a packed
     // index buffer's triangles.
     let stride = stride_word & 0x7FFF;
@@ -3049,6 +3087,57 @@ fn record(list: usize, jobs: Vec<Job>, rehydrate: bool, start: Option<std::time:
     }
     if done.is_none() {
         C[C_NO_LIST].fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+// Only layer-owned, UAV-only build scratch is eligible. A buffer leaves
+// the pool for the entire lifetime of its command list. Title-provided
+// scratch and the persistent acceleration structures never enter it.
+const SCRATCH_MIN: u64 = 4 * 1024 * 1024;
+const SCRATCH_IDLE_LIMIT: u64 = 64 * 1024 * 1024;
+struct ScratchPool<T>(Option<(u64, T)>);
+
+impl<T> ScratchPool<T> {
+    fn take(&mut self, need: u64) -> Option<(u64, T)> {
+        if self.0.as_ref().is_some_and(|(bytes, _)| *bytes >= need) {
+            self.0.take()
+        } else {
+            None
+        }
+    }
+
+    fn put(&mut self, item: (u64, T)) -> Option<(u64, T)> {
+        // Keep only the largest returned buffer that fits our budget.
+        if !(SCRATCH_MIN..=SCRATCH_IDLE_LIMIT).contains(&item.0)
+            || self.0.as_ref().is_some_and(|(bytes, _)| *bytes >= item.0)
+        {
+            return Some(item);
+        }
+        self.0.replace(item)
+    }
+}
+
+static IDLE_SCRATCH: Mutex<ScratchPool<ID3D12Resource>> = Mutex::new(ScratchPool(None));
+
+fn build_scratch(need: u64) -> Option<(u64, ID3D12Resource)> {
+    if (SCRATCH_MIN..=SCRATCH_IDLE_LIMIT).contains(&need)
+        && let Some(item) = IDLE_SCRATCH.lock().unwrap_or_else(|e| e.into_inner()).take(need)
+    {
+        return Some(item);
+    }
+    // Never hold the pool lock across allocation or a resource release.
+    buffer(need, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, "ray tracing scratch").map(|r| (need, r))
+}
+
+struct ScratchHold(Option<(u64, ID3D12Resource)>);
+
+impl Drop for ScratchHold {
+    fn drop(&mut self) {
+        // HostList drops its holds only after completion or discard.
+        if let Some(item) = self.0.take() {
+            let excess = IDLE_SCRATCH.lock().unwrap_or_else(|e| e.into_inner()).put(item);
+            drop(excess);
+        }
     }
 }
 
@@ -3477,7 +3566,7 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
     let scratch = if scratch_len == 0 {
         None
     } else {
-        let Some(scratch) = buffer(scratch_len, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, "ray tracing scratch") else {
+        let Some(scratch) = build_scratch(scratch_len) else {
             // The structures stay mapped but unbuilt this time: they are taken out.
             let mut m = map();
             for (_, k, _) in &descs {
@@ -3488,7 +3577,7 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
         Some(scratch)
     };
     // SAFETY: a live buffer.
-    let base = scratch.as_ref().map_or(0, |s| unsafe { s.GetGPUVirtualAddress() });
+    let base = scratch.as_ref().map_or(0, |(_, s)| unsafe { s.GetGPUVirtualAddress() });
     // One barrier for the builds and the copies of the positions: both read what shaders
     // wrote earlier on this list (skinned vertices), and a copy written again in place may
     // have been read by a dispatch before it.
@@ -3593,8 +3682,12 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
         shown_built(l, *dest, resource, *gpu, span, holds);
     }
     give_sizes(l, post.as_ref(), &jobs, &descs);
-    if let Some(scratch) = &scratch {
-        l.keep(scratch);
+    if let Some((bytes, resource)) = scratch {
+        if (SCRATCH_MIN..=SCRATCH_IDLE_LIMIT).contains(&bytes) {
+            l.hold(Box::new(ScratchHold(Some((bytes, resource)))));
+        } else {
+            l.keep(&resource);
+        }
     }
     drop(jobs);
     let end = stamp();
@@ -5723,6 +5816,55 @@ mod meshlet_bounds_tests {
 #[cfg(test)]
 mod live_parts_tests {
     use super::live_parts;
+
+    #[test]
+    fn rt_scratch_exclusive_best_fit_and_limits() {
+        use super::{SCRATCH_IDLE_LIMIT, SCRATCH_MIN, ScratchPool};
+        let mut pool = ScratchPool(None);
+        assert_eq!(pool.put((256, 1)), Some((256, 1)));
+        assert_eq!(pool.put((SCRATCH_MIN, 2)), None);
+        assert_eq!(pool.take(SCRATCH_MIN + 1), None);
+        let held = pool.take(SCRATCH_MIN).unwrap();
+        assert_eq!(held, (SCRATCH_MIN, 2));
+        assert_eq!(pool.take(SCRATCH_MIN), None);
+        assert_eq!(pool.put(held), None);
+        assert_eq!(pool.put((SCRATCH_IDLE_LIMIT, 3)), Some(held));
+        assert_eq!(pool.put(held), Some(held));
+        assert!(pool.put((SCRATCH_IDLE_LIMIT + 1, 4)).is_some());
+        assert_eq!(pool.take(SCRATCH_MIN), Some((SCRATCH_IDLE_LIMIT, 3)));
+    }
+
+    #[test]
+    fn rt_input_layout_and_checked_reads() {
+        let raw = [1u32, 0x87, 2, 0, 0x1111, 0x2222];
+        let h = super::header(raw.as_ptr() as u64).ok().unwrap();
+        assert_eq!((h.top, h.flags, h.count, h.descs), (false, 7, 2, 0x222200001111));
+        let bad = [1u32, 0, 1, 1, 0, 0];
+        assert!(matches!(super::header(bad.as_ptr() as u64), Err(super::Refusal::Layout)));
+        assert!(matches!(super::header(0), Err(super::Refusal::Unreadable)));
+        let desc = [0u32, 3, 10, 11, 57, 6, 12, 15, 20, 21, 30, 31, 0x800c, 0];
+        let d = super::describe(desc.as_ptr() as u64, 0).ok().unwrap();
+        assert_eq!((d.index_format, d.vertex_format, d.indices, d.vertices), (57, 6, 12, 15));
+        assert_eq!((d.stride, d.swap), (12, true));
+        assert_eq!((d.transform, d.ib, d.vb), ((11 << 32) + 10, (21 << 32) + 20, (31 << 32) + 30));
+        assert!(matches!(super::describe(0, 0), Err(super::Refusal::Unreadable)));
+    }
+
+    #[test]
+    fn rt_adjacent_buffers_retain_all_entries_and_holds() {
+        let items = [
+            (false, 5, 15, 1, &7, Some(&10), Some(&20), Some(&30)),
+            (false, 6, 16, 2, &7, Some(&11), Some(&21), Some(&31)),
+            (true, 7, 17, 3, &8, None, None, None),
+        ];
+        let (table, offsets, buffers, leases, spans, ranges) = live_parts(items, 3);
+        assert_eq!(table, [5, 15, 6, 16]);
+        assert_eq!(offsets, [1, 2]);
+        assert_eq!(buffers, [7]);
+        assert_eq!(leases, [10, 11]);
+        assert_eq!(spans, [20, 21]);
+        assert_eq!(ranges, [30, 31]);
+    }
 
     #[test]
     fn live_parts_keeps_entry_arrays_aligned_and_filters_optional_holds() {

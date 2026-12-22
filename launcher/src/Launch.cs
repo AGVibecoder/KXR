@@ -84,6 +84,13 @@ namespace KestrelLauncher
             env.Remove("LARP_UPSCALER");
             if (st.Get("upscaler") != Opts.InGame) env["LARP_UPSCALER"] = st.Get("upscaler");
             ConfigureRendering(env, st.Get);
+            // Allocate reflection targets only on game startup, never during pipeline preparation.
+            env.Remove("KXR_REFLECTION_LAYERS");
+            env["KXR_REFLECTIONS"] = !preloadOnly && st.Get("allow_rt") == "1" ? "1" : "0";
+            if (env["KXR_REFLECTIONS"] == "1") {
+                string layers = String.Join(",", Array.ConvertAll(Store.ReflectionLayers, k => st.Get(k)));
+                if (layers != "auto,auto,auto") env["KXR_REFLECTION_LAYERS"] = layers;
+            }
             // Select by generator so F10 can still toggle Off / 2x live.
             env.Remove("LARP_XESS_FG");
             env.Remove("LARP_XESS_PATH");
@@ -220,7 +227,7 @@ namespace KestrelLauncher
                 string runtime = Opti.Prepare(st, preloadOnly);
                 string console = st.Get("console").Contains("Series S") ? "series-s" : "series-x";
                 string args = "run \"" + Path.Combine(st.GameDir, Brand.TitleExe) + "\" --execute --console " + console + " -- -skipToIIS";
-                var header = DateTime.Now.ToString("s") + " KXR " + runtime + Environment.NewLine +
+                var header = DateTime.Now.ToString("s") + " KXR " + Brand.Version + " " + runtime + Environment.NewLine +
                     "Cache " + env["LARP_CACHE_DIR"] + Environment.NewLine;
                 if (env["LARP_FRAME_GENERATOR"] == "xess")
                     header += "XeSS FG requested, XeLL + HUD composition, SDK pacing" + Environment.NewLine;

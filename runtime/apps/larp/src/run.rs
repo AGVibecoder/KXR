@@ -240,6 +240,8 @@ pub fn run(
     crate::jobpool::install(&hash, image.base());
     crate::tree_lod::install(&hash, image.base());
     crate::shadows::install(&hash, image.base());
+    // SAFETY: the title image is fully mapped and guest threads have not started.
+    unsafe { crate::reflections::install(&hash, image.base(), image.info().size_of_image as usize) };
     // The title-specific hook table and call-site checks must both match.
     if larp_game::hooks::hooks(&hash).is_some() {
         crate::phone_exposure::install(image.base(), image.info().size_of_image as usize);

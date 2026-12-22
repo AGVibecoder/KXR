@@ -30,7 +30,7 @@ Set the DXC environment variable to the compiler path if the Windows SDK is in a
 
 ## Assemble a playable build
 
-Use a fresh clone or move the previous stage directory first. The required vendor libraries can be restored from an unmodified KXR 1.1 or 1.2 installation. If using the portable package, let the launcher finish its first startup before restoring components. Replace the sample path with the folder containing KXR.exe.
+Use a fresh clone or move the previous stage directory first. The required vendor libraries can be restored from an unmodified KXR 1.1, 1.2 or 1.3 installation. If using the portable package, let the launcher finish its first startup before restoring components. Replace the sample path with the folder containing KXR.exe.
 
 ~~~powershell
 ./restore-components.ps1 -Installed 'C:\KXR-clean'
@@ -49,7 +49,7 @@ From a checkout with restored components and no existing stage directory, run th
 ./build.ps1 -Compiler 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 ~~~
 
-The outputs are dist/KXR-1.2-Setup.exe and dist/KXR-1.2-Portable.zip. The build hashes the runtime, groups identical binaries by digest, and embeds a fixed map of their required paths in the launcher. Inno Setup installs all paths. The portable ZIP needs one copy of each binary. Opening the portable launcher checks and copies missing duplicates locally. Keep KXR-Portable.txt in place.
+The outputs are dist/KXR-1.3-Setup.exe and dist/KXR-1.3-Portable.zip. The build hashes the runtime, groups identical binaries by digest, and embeds a fixed map of their required paths in the launcher. Inno Setup installs all paths. The portable ZIP needs one copy of each binary. Opening the portable launcher checks and copies missing duplicates locally. Keep KXR-Portable.txt in place.
 
 To test a fresh install or extracted ZIP, run the following against a clean copy before opening it. This verifies all files and prepares the portable duplicates.
 

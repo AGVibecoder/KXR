@@ -16,6 +16,7 @@ mod inspect;
 mod jobpool;
 mod tree_lod;
 mod shadows;
+mod reflections;
 mod phone_exposure;
 mod console_preset;
 mod dpi;

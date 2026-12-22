@@ -18,9 +18,18 @@ foreach($entry in $all){
 }
 "PASS $($all.Count) files matched the clean stage"
 $asm=[Reflection.Assembly]::LoadFrom("$dir\KXR.exe")
-if($asm.GetName().Version.ToString() -ne '1.2.0.0'){throw 'Wrong launcher'}
+if($asm.GetName().Version.ToString() -ne '1.3.0.0'){throw 'Wrong launcher'}
 $launch=$asm.GetType('KestrelLauncher.Launch')
 $flags=[Reflection.BindingFlags]'Static,NonPublic'
+$checkXeSS=$launch.GetMethod('VerifyXeSS',$flags)
+$null=$checkXeSS.Invoke($null,@("$dir\bin\xess"))
+try {
+    $null=$checkXeSS.Invoke($null,@("$dir\missing-xess"))
+    throw 'Missing XeSS components were accepted'
+} catch [System.Management.Automation.MethodInvocationException] {
+    if($_.Exception.GetBaseException().Message -notlike '*choose another frame generator*'){throw}
+}
+'PASS bundled XeSS components and recovery message for missing DLLs'
 $verify=$launch.GetMethod('VerifyRuntime',$flags)
 foreach($rel in 'bin\kxr37-n7.exe','bin\OptiScalerRuntime\kxr37-n7.exe'){
     $null=$verify.Invoke($null,@("$dir\$rel"))
@@ -32,7 +41,7 @@ $result=$launch.GetMethod('Start').Invoke($null,@($store,$false,$null))
 if(!$result.Error -or $result.Process){throw 'Did not reject missing game'}
 foreach($mode in $true,$false){
     $map=$launch.GetMethod('EnvironmentFor',$flags).Invoke($null,@($store,$mode))
-    if($map['LARP_BUILD_NAME'] -ne 'KXR v1.2' -or $map['LARP_KEEP_GRAPHICS_PIPELINES'] -ne '1'){throw 'Runtime name or pipeline retention failed'}
+    if($map['LARP_BUILD_NAME'] -ne 'KXR v1.3' -or $map['LARP_KEEP_GRAPHICS_PIPELINES'] -ne '1'){throw 'Runtime name or pipeline retention failed'}
     foreach($line in Get-Content "$PSScriptRoot\handoff.env"){
         $key,$value=$line -split '=',2
         if($key -eq 'LARP_LOG' -and !$mode){$value='off'}

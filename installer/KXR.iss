@@ -5,17 +5,17 @@
 [Setup]
 AppId={{675C62C2-B2DB-4E0C-B727-6C770A81006C}
 AppName=KXR
-AppVersion=1.2
-AppVerName=KXR 1.2
+AppVersion=1.3
+AppVerName=KXR 1.3
 AppPublisher=AGVibecoder
 AppPublisherURL=https://github.com/AGVibecoder/KXR
 AppSupportURL=https://github.com/AGVibecoder/KXR/issues
 AppUpdatesURL=https://github.com/AGVibecoder/KXR/releases
-VersionInfoVersion=1.2.0.0
+VersionInfoVersion=1.3.0.0
 VersionInfoProductName=KXR
 VersionInfoDescription=KXR - Kestrel x Ryuki
 OutputDir=..\dist
-OutputBaseFilename=KXR-1.2-Setup
+OutputBaseFilename=KXR-1.3-Setup
 SetupIconFile=..\launcher\res\launcher.ico
 UninstallDisplayIcon={app}\KXR.exe
 PrivilegesRequired=lowest

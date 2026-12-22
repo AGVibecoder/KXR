@@ -3872,6 +3872,9 @@ impl State {
         let resolved = elapsed();
         static CONSUME: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let consume = *CONSUME.get_or_init(|| std::env::var("KXR37_SWEEP_ONCE").as_deref()==Ok("1"));
+        if alive && !all && !consume {
+            host.prepare_buffer_views(heap, &slots);
+        }
         for (n, &index) in slots.iter().enumerate() {
             let mut _before = if stable { None } else { picks.take(index) };
             // For a slot of the sweep's share: whether the title wrote it

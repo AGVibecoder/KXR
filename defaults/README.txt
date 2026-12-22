@@ -1,4 +1,4 @@
-KXR 1.2 | Kestrel x Ryuki
+KXR 1.3 | Kestrel x Ryuki
 
 For the portable ZIP, extract the whole KXR folder to a writable location first.
 Open KXR.exe, choose the folder containing your compatible game files and select a preset.

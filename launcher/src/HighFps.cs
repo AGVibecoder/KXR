@@ -10,6 +10,7 @@ namespace KestrelLauncher
         // Frozen High FPS candidate. Do not inherit settings from another preset.
         // Screen resolution, installation paths and setup state belong to this PC.
         private static readonly string[][] HighFpsValues = {
+            new[] { "reflection_opaque", "auto" }, new[] { "reflection_glass", "auto" }, new[] { "reflection_water", "auto" },
             new[] { "console", "Xbox Series X" },
             new[] { "hud_placement", Opts.InGame },
             new[] { "hud_scale", Opts.InGame },

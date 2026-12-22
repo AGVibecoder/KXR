@@ -76,7 +76,7 @@ namespace KestrelLauncher
             new[] { "Display", "resolution", "display_mode", "fps", "hdr", "hdr_paper_white", "hdr_peak" },
             new[] { "Picture", "upscaler", "upscaler_mode", "sharpening", "frame_generator", "frame_generation", "mvfg_target", "mvfg_strength",
                     "saturation", "texture_detail", "texture_streaming_quality", "aniso_16" },
-            new[] { "Lighting", "lighting_quality", "reflection_quality", "gi_quality", "volumetrics_quality", "volumetrics_lighting" },
+            new[] { "Lighting", "lighting_quality", "reflection_quality", "gi_quality", "reflection_opaque", "reflection_glass", "reflection_water", "volumetrics_quality", "volumetrics_lighting" },
             new[] { "Camera effects", "vignette", "depth_of_field", "motion_blur", "motion_blur_scale", "motion_blur_limit" },
             new[] { "Shadows & world", "directional_shadow_quality", "rt_sun_shadows", "rt_local_shadows", "light_rt", "high_fps_detail" },
             new[] { "Controls", "controls", "prompts" },
@@ -162,7 +162,7 @@ namespace KestrelLauncher
         public bool ResolveSettings(string changed)
         {
             var inherited = InheritedValues();
-            var watch = new[] { "upscaler", "upscaler_mode", "sharpening", "frame_generator", "frame_generation", "mvfg_target", "mvfg_strength", "antilag2", "taa", "sharpen_intensity" };
+            var watch = new[] { "reflection_opaque", "reflection_glass", "reflection_water", "upscaler", "upscaler_mode", "sharpening", "frame_generator", "frame_generation", "mvfg_target", "mvfg_strength", "antilag2", "taa", "sharpen_intensity" };
             var before = watch.ToDictionary(k => k, Get);
             bool dirty = PerformanceRules.Resolve(_s, changed, inherited);
             Func<string,string> current = k => Get(k) == Opts.InGame && inherited.ContainsKey(k) ? inherited[k] : Get(k);

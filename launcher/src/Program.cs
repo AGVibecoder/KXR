@@ -632,7 +632,8 @@ namespace KestrelLauncher
             {
                 _watch.Stop();
                 int code = -1;
-                try { code = game.ExitCode; } catch (InvalidOperationException) { }
+                bool hasCode = false;
+                try { code = game.ExitCode; hasCode = true; } catch (InvalidOperationException) { }
                 bool wasBuilding = _building;
                 _building = false;
                 _game = null;
@@ -644,8 +645,8 @@ namespace KestrelLauncher
                         code == 32 ? "Pipeline memory ran out. Close other GPU apps and try again." : "The shader cache build failed (code " + code + ").";
                     Send("launch", Phase(code == 0 || code == 2 ? "built" : "failed", text, code == 0 || code == 2 ? null : LogTail()));
                 }
-                else if (!_windowSeen || (DateTime.UtcNow - _started).TotalSeconds < 20 && code != 0)
-                    Send("launch", Phase("failed", "The game closed (code " + code + ").", LogTail()));
+                else if (!_windowSeen || (hasCode && code != 0))
+                    Send("launch", Phase("failed", !hasCode ? "The game closed before startup finished." : "The game closed (code " + code + ", 0x" + code.ToString("X8") + "). Save logs\\play.log before restarting.", LogTail()));
                 else Send("launch", Phase("exited", null, null));
                 PushState();
                 return;

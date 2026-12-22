@@ -444,7 +444,9 @@ namespace KestrelLauncher
 
         // Frozen graphics snapshot. Explicitly reset the fields that were on Game default
         // so switching from another preset does not leave its overrides behind.
+        internal static readonly string[] ReflectionLayers = { "reflection_opaque", "reflection_glass", "reflection_water" };
         private static readonly string[][] RecommendedPicture = new[] {
+            new[] { "reflection_opaque", "auto" }, new[] { "reflection_glass", "auto" }, new[] { "reflection_water", "auto" },
             new[] { "display_mode", "borderless" }, new[] { "fps", "off" },
             new[] { "hdr", "0" }, new[] { "hdr_paper_white", "150" },
             new[] { "hdr_peak", "auto" }, new[] { "upscaler", "fsr" },
@@ -515,6 +517,7 @@ namespace KestrelLauncher
         }
 
         private static readonly string[][] ConsolePicture = {
+            new[] { "reflection_opaque", "auto" }, new[] { "reflection_glass", "auto" }, new[] { "reflection_water", "auto" },
             new[] { "upscaler", "game" }, new[] { "upscaler_mode", Opts.InGame },
             new[] { "sharpening", "off" }, new[] { "frame_generator", Opts.Get("frame_generator").Default },
             new[] { "frame_generation", "off" },

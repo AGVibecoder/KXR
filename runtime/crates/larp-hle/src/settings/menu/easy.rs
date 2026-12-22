@@ -268,6 +268,9 @@ impl Easy {
                     | "resolution"
                     | "upscaler"
                     | "aniso_16"
+                    | "reflection_opaque"
+                    | "reflection_glass"
+                    | "reflection_water"
             ) {
                 "This setting takes effect on the next launch."
             } else {

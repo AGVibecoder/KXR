@@ -314,6 +314,11 @@ namespace KestrelLauncher
             var o=Opts.Get(key);string value=st.Get(key);
             var heading=Text(easy?Easy.Label(key):o.Label,13,ink,true);
             var name=Stack(heading);name.VerticalAlignment=VerticalAlignment.Center;name.Margin=new Thickness(0,0,8,0);
+            bool reflectionLayer=Array.IndexOf(Store.ReflectionLayers,key)>=0;
+            if(reflectionLayer) {
+                string effective=value=="auto"?(st.Get("gi_quality")=="ultra"?"Full":"Half"):Value(key);
+                name.Children.Add(Text(st.Get("allow_rt")=="1"?"Resolution · "+effective+" · restart":"Requires ray tracing",11,muted));
+            }
             if(presetDefault!=null)name.Children.Add(Text("Preset’s default  ·  "+Value(key,presetDefault),12,muted));
             bool can=menu.Contains(key)&&key!="gi_quality";
             bool managed=can && st.Get("ui_f10_"+key)=="1";
@@ -347,6 +352,7 @@ namespace KestrelLauncher
                 field.LostKeyboardFocus+=(s,e)=>{if(field.Text!=value&&field.IsLoaded) Set(key,field.Text);};
                 field.KeyDown+=(s,e)=>{if(e.Key==Key.Enter)Set(key,field.Text);};
             }
+            if(reflectionLayer && st.Get("allow_rt")!="1")input.IsEnabled=false;
             input.VerticalAlignment=VerticalAlignment.Center;
             var reset=Btn("↺",()=>Set(key,o.Default??""));reset.ToolTip="Reset to default";reset.Padding=new Thickness(5,3,5,3);
             reset.BorderBrush=Brushes.Transparent;reset.Background=Brushes.Transparent;reset.Foreground=Paint(muted);

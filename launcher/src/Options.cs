@@ -11,10 +11,10 @@ namespace KestrelLauncher
     {
         public const string Name = "KXR";
         public const string Exe = "kxr37-n7.exe";
-        public const string RuntimeHash = "CF8F374D8A3D36921990E535296C541DE56C2F919849F722ECAAE012ADC36136";
+        public const string RuntimeHash = "B9428FE956C8F712D6E10C08F21DBB9A420A28789B1FE624D67C26A6B79CF94F";
         public const string TitleExe = "game_scarlett_master.exe";
         public const string Repo = "AGVibecoder/KXR";
-        public const string Version = "v1.2";
+        public const string Version = "v1.3";
         public const string AssetName = "KXR-Setup.exe";
     }
     internal enum Kind { Choice, Toggle, Text, Folder }
@@ -238,6 +238,15 @@ namespace KestrelLauncher
                 G(), C("Low", "low"), C("Medium", "medium"), C("High", "high"), C("Ultra", "ultra"));
             Add("reflection_quality", "Reflection quality", Kind.Choice, InGame, "Choose Default to use the game’s reflection quality, or select a specific level.",
                 G(), C("Low", "low"), C("Medium", "medium"), C("High", "high"), C("Ultra", "ultra"));
+            Add("reflection_opaque", "Car paint & puddles", Kind.Choice, "auto",
+                "Reflection resolution for opaque surfaces including car paint and puddles. Auto uses half resolution with High GI and full resolution with Ultra GI. Half uses half the render width and height. Full uses the render resolution and costs more GPU time. Restart the game to apply.",
+                C("Auto", "auto"), C("Half", "half"), C("Full", "full"));
+            Add("reflection_glass", "Glass reflections", Kind.Choice, "auto",
+                "Reflection resolution for glass and windows. Auto uses half resolution with High GI and full resolution with Ultra GI. Half uses half the render width and height. Full uses the render resolution and costs more GPU time. Restart the game to apply.",
+                C("Auto", "auto"), C("Half", "half"), C("Full", "full"));
+            Add("reflection_water", "Water reflections", Kind.Choice, "auto",
+                "Reflection resolution for water and pools. Auto uses half resolution with High GI and full resolution with Ultra GI. Half uses half the render width and height. Full uses the render resolution and costs more GPU time. Restart the game to apply.",
+                C("Auto", "auto"), C("Half", "half"), C("Full", "full"));
             Add("gi_quality", "Global illumination", Kind.Choice, "high", "High is the minimum to avoid lighting artifacts.",
                 C("High", "high"), C("Ultra", "ultra"));
             Add("volumetrics_quality", "Volumetrics quality", Kind.Choice, InGame, "Quality of volumetric fog and light shafts (saved to settings.ini).",
@@ -473,6 +482,9 @@ namespace KestrelLauncher
         // Ordered rules, also exported to F10. Trigger, condition key and allowed values,
         // affected key and conflicting values, replacement. A single pass is idempotent.
         internal static readonly string[][] Pairs = {
+            new[] { "*", "allow_rt", "0", "reflection_opaque", "half,full", "auto" },
+            new[] { "*", "allow_rt", "0", "reflection_glass", "half,full", "auto" },
+            new[] { "*", "allow_rt", "0", "reflection_water", "half,full", "auto" },
             new[] { "antilag2", "antilag2", "on", "frame_generation", "*", "off" },
             new[] { "taa", "taa", "1,2", "upscaler", "fsr,fsr31,fsr41,dlss,optiscaler", "off" },
             new[] { "sharpen_intensity", "sharpen_intensity", "0.25,0.5,0.75,1,1.25,1.5,2", "upscaler", "fsr,fsr31,fsr41,dlss,optiscaler", "off" },

@@ -50,5 +50,20 @@ try{
         }
     }
     'PASS native views'
+    # Simulate a process that exited well after the startup window.
+    $ft=$form.GetType()
+    foreach($code in 0,17){
+        $child=Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList "-NoProfile -Command exit $code" -WindowStyle Hidden -PassThru -Wait
+        try {
+            $ft.GetField('_game',$private).SetValue($form,$child.PSObject.BaseObject)
+            $ft.GetField('_started',$private).SetValue($form,[DateTime]::UtcNow.AddMinutes(-2))
+            $ft.GetMethod('WatchGame',$private).Invoke($form,@($true))
+            $ft.GetMethod('CheckGame',$private).Invoke($form,$null)
+            $phase=$type.GetField('phase',$private).GetValue($view)
+            if($code -eq 0 -and $phase -ne 'exited'){throw 'Normal exit reported as a failure'}
+            if($code -eq 17 -and ($phase -ne 'failed' -or $type.GetField('toast',$private).GetValue($view).Child.Text -notmatch '0x00000011')){throw 'Missing late exit code'}
+        } finally { $child.Dispose() }
+    }
+    'PASS normal exit and late nonzero exit'
 } catch { $_.Exception.ToString();exit 1 } finally { if($form){$form.Dispose()} }
 

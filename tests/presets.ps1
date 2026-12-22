@@ -39,3 +39,22 @@ foreach($name in 'High FPS','Recommended','High FPS'){
     if($vars['LARP_MVFG_TARGET_FPS'] -ne '72'){throw "Manual variable target failed for $name"}
     "PASS $name, FSR $mode, fixed XeSS 2x, optional manual target"
 }
+
+# Test the game launch environment without starting the runtime.
+$s.ApplyRecommended()
+$s.Set('allow_rt','1')
+foreach($key in 'reflection_opaque','reflection_glass','reflection_water'){
+    if($s.Get($key) -ne 'auto'){throw "Unexpected reflection default for $key"}
+}
+$s.Set('reflection_opaque','full')
+$s.Set('reflection_glass','half')
+$s.Set('reflection_water','auto')
+$s=Read-TestProfile
+$vars=$launch.Invoke($null,@($s,$false))
+if($vars['KXR_REFLECTIONS'] -ne '1' -or $vars['KXR_REFLECTION_LAYERS'] -ne 'full,half,auto'){throw 'Reflection choices did not reach gameplay'}
+$vars=$launch.Invoke($null,@($s,$true))
+if($vars['KXR_REFLECTIONS'] -ne '0' -or $vars['KXR_REFLECTION_LAYERS']){throw 'Reflection overrides entered pipeline preparation'}
+$s.Set('allow_rt','0')
+$vars=$launch.Invoke($null,@($s,$false))
+if($vars['KXR_REFLECTIONS'] -ne '0' -or $vars['KXR_REFLECTION_LAYERS']){throw 'Reflection overrides remained active with RT disabled'}
+'PASS reflection defaults, persistence, startup, RT off and pipeline preparation'
