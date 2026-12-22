@@ -18,7 +18,13 @@ foreach($entry in $all){
 }
 "PASS $($all.Count) files matched the clean stage"
 $asm=[Reflection.Assembly]::LoadFrom("$dir\KXR.exe")
-if($asm.GetName().Version.ToString() -ne '1.6.0.0'){throw 'Wrong launcher'}
+if($asm.GetName().Version.ToString() -ne '1.6.1.0'){throw 'Wrong launcher'}
+# The version the launcher shows, logs and compares updates with is the packaged one.
+$shown=$asm.GetType('KestrelLauncher.Brand').GetField('Version').GetRawConstantValue()
+$number=[version]($shown.TrimStart('v')+$(if($shown -notmatch '\..*\.'){'.0'}))
+if($number -ne $asm.GetName().Version -and "$number.0" -ne $asm.GetName().Version.ToString()){throw "The launcher calls itself $shown"}
+$own=@{tag_name=$shown;draft=$false;prerelease=$false;assets=@()}|ConvertTo-Json -Compress
+if($asm.GetType('KestrelLauncher.UpdatePackage').GetMethod('Select',[Reflection.BindingFlags]'Static,NonPublic').Invoke($null,@([string]$own,[string]$shown))){throw 'The launcher offers itself as an update'}
 $launch=$asm.GetType('KestrelLauncher.Launch')
 $flags=[Reflection.BindingFlags]'Static,NonPublic'
 $checkXeSS=$launch.GetMethod('VerifyXeSS',$flags)
@@ -41,7 +47,7 @@ $result=$launch.GetMethod('Start').Invoke($null,@($store,$false,$null))
 if(!$result.Error -or $result.Process){throw 'Did not reject missing game'}
 foreach($mode in $true,$false){
     $map=$launch.GetMethod('EnvironmentFor',$flags).Invoke($null,@($store,$mode))
-    if($map['LARP_BUILD_NAME'] -ne 'KXR v1.5' -or $map['LARP_KEEP_GRAPHICS_PIPELINES'] -ne '1'){throw 'Runtime name or pipeline retention failed'}
+    if($map['LARP_BUILD_NAME'] -ne "KXR $shown" -or $map['LARP_KEEP_GRAPHICS_PIPELINES'] -ne '1'){throw 'Runtime name or pipeline retention failed'}
     foreach($line in Get-Content "$PSScriptRoot\handoff.env"){
         $key,$value=$line -split '=',2
         if($key -eq 'LARP_LOG' -and !$mode){$value='off'}

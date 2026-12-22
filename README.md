@@ -5,13 +5,13 @@
 
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
-## Download 1.6
+## Download 1.6.1
 
-[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.6/KXR-1.6-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.6/KXR-1.6-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.6)
+[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.6.1/KXR-1.6.1-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.6.1/KXR-1.6.1-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.6.1)
 
-**Already on 1.4 or 1.5?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.6 in the same folder, then reopens.
+**Already on 1.4 or later?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.6.1 in the same folder, then reopens.
 
-**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.6-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
+**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.6.1-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
 
 KXR 1.6 keeps the 1.3 pipeline cache format. GPU or driver changes can still require new pipelines.
 

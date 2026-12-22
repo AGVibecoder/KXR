@@ -1,3 +1,5 @@
+**1.6.1 fixes the launcher in 1.6.** After updating, it still called itself v1.5 and kept offering the same update. The game code is the same as in 1.6.
+
 KXR 1.6 makes fast driving more even. On our test PC, frame-to-frame jitter dropped by about 21% and stutters by about 38%.
 
 ## What's new
@@ -40,9 +42,9 @@ Near the minimum, close other programs and start with the **High FPS** preset or
 
 ## Updating
 
-- **From 1.4 or 1.5:** select **Check for updates** on Play and confirm. KXR verifies the download, updates the same folder and reopens.
-- **From 1.2 or 1.3:** close the game and KXR, back up your saves and settings, then run **KXR-1.6-Setup.exe** and select your existing KXR folder.
-- **Portable:** run the same installer over the portable folder and leave **KXR-Portable.txt** in place, or extract the complete **KXR-1.6-Portable.zip** to a new writable folder.
+- **From 1.4, 1.5 or 1.6:** select **Check for updates** on Play and confirm. KXR verifies the download, updates the same folder and reopens.
+- **From 1.2 or 1.3:** close the game and KXR, back up your saves and settings, then run **KXR-1.6.1-Setup.exe** and select your existing KXR folder.
+- **Portable:** run the same installer over the portable folder and leave **KXR-Portable.txt** in place, or extract the complete **KXR-1.6.1-Portable.zip** to a new writable folder.
 
 Your saves, settings, presets, game path and shader cache stay in place.
 
@@ -50,4 +52,4 @@ Your saves, settings, presets, game path and shader cache stay in place.
 
 One Windows 11 PC with the hardware above. **We have not tested NVIDIA, Intel or other AMD cards with this version.** If the game crashes, save **logs/play.log** before restarting and [report it](https://github.com/AGVibecoder/KXR/issues) with your graphics card, driver version and settings.
 
-You need your own compatible game files. **KXR-1.6-source.zip** contains the source and build instructions. **KXR-1.6-SHA256SUMS.txt** lists the package hashes.
+You need your own compatible game files. **KXR-1.6.1-source.zip** contains the source and build instructions. **KXR-1.6.1-SHA256SUMS.txt** lists the package hashes.
