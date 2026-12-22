@@ -15,6 +15,8 @@ function Read-TestProfile {
 }
 $s=Read-TestProfile
 foreach($name in 'High FPS','Recommended','High FPS'){
+    $updates=if($name -eq 'Recommended'){'0'}else{'1'}
+    $s.Set('check_updates',$updates)
     # Start with both variable options enabled so the preset must clear them.
     $s.Set('frame_generator','mvfg')
     $s.Set('frame_generation','2x')
@@ -25,6 +27,7 @@ foreach($name in 'High FPS','Recommended','High FPS'){
     if($name -eq 'Recommended'){$s.ApplyRecommended(); $mode='native'}
     else{$s.ApplyHighFps(); $mode='quality'}
     $s=Read-TestProfile
+    if($s.Get('check_updates') -ne $updates){throw "$name changed the startup update preference"}
     $vars=$launch.Invoke($null,@($s,$false))
     if($s.Get('resolution') -ne $resolution -or $s.Get('upscaler_mode') -ne $mode -or $s.Get('mvfg_target') -ne 'off' -or $s.Get('mvfg_strength') -ne '0'){throw "Settings mismatch for $name"}
     if($vars['LARP_FRAME_GENERATOR'] -ne 'xess' -or $vars['LARP_FRAME_GENERATION'] -ne '2x' -or $vars['LARP_MVFG_TARGET_FPS'] -or $vars['LARP_MVFG_AUTO_STRENGTH']){throw "Launch mismatch for $name"}

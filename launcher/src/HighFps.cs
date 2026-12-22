@@ -202,11 +202,11 @@ namespace KestrelLauncher
             new[] { "overrides", "" },
             new[] { "kestrel_gpu_memory", "1" },
             new[] { "after_launch", "close" },
-            new[] { "check_updates", "0" },
+
             new[] { "mods_enabled", "0" },
         };
         private static readonly HashSet<string> HighFpsInGame = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "controls", "prompts", "after_launch", "mods_enabled", "check_updates", "console", "hud_placement", "hud_scale", "language", "preload_threads", "first_person"
+            "controls", "prompts", "after_launch", "mods_enabled", "console", "hud_placement", "hud_scale", "language", "preload_threads", "first_person"
         };
         // Raw game options outside GameSettingMap. Mirror active launcher overrides
         // so an older value on disk cannot win after a restart.

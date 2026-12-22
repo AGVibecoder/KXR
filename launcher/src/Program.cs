@@ -5,13 +5,10 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
-using System.Web.Script.Serialization;
 using System.Windows.Forms;
-
 
 namespace KestrelLauncher
 {
@@ -30,12 +27,18 @@ namespace KestrelLauncher
             RunLauncher(appDir);
         }
 
+        internal static string LauncherMutex(string appDir)
+        {
+            return "Local\\KXR.Launcher." + appDir.ToLowerInvariant().GetHashCode().ToString("x");
+        }
+
         private static void RunLauncher(string appDir)
         {
             bool first;
-            using (var one = new Mutex(true, "Local\\KXR.Launcher." + appDir.ToLowerInvariant().GetHashCode().ToString("x"), out first))
+            using (var one = new Mutex(true, LauncherMutex(appDir), out first))
             {
                 if (!first) { PostMessage(new IntPtr(0xffff), ShowMessage, IntPtr.Zero, IntPtr.Zero); return; }
+                new Thread(() => UpdatePackage.CleanInstalledPackage(appDir)) { IsBackground = true }.Start();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 try { Portable.Prepare(appDir); }
@@ -62,7 +65,7 @@ namespace KestrelLauncher
         private DateTime _started;
         private System.Windows.Forms.Timer _watch;
         private string _gpu = "";
-        private string _update;
+        private UpdatePackage _update;
         public MainForm(Store st)
         {
             _st = st;
@@ -79,7 +82,6 @@ namespace KestrelLauncher
             AttachRunningGame();
             // The lab's VISE installation belongs to its manual profile.
             new Thread(DetectGpu) { IsBackground = true }.Start();
-            if (_st.Get("check_updates") != "0") new Thread(() => CheckUpdate(false)) { IsBackground = true }.Start();
         }
 
         // ---------------------------------------------------------------- window chrome
@@ -128,7 +130,7 @@ namespace KestrelLauncher
                 var host = new System.Windows.Forms.Integration.ElementHost { Dock = DockStyle.Fill, Child = _view };
                 Controls.Add(host);
                 PushState();
-                if (_update != null) SendUpdate();
+                if (_st.Get("check_updates") != "0") CheckUpdate(false);
             }));
         }
 
@@ -205,6 +207,11 @@ namespace KestrelLauncher
             var m = new Dictionary<string, object> { { "t", action } };
             for (int i = 0; i + 1 < args.Length; i += 2) m[args[i]] = args[i + 1];
             string t = Str(m, "t");
+            if (_downloading && t != "win") {
+                if (t == "cancelUpdate") _update.Cancel();
+                else Toast("Wait for the update or cancel it on Play.", "info");
+                return;
+            }
             try
             {
                 switch (t)
@@ -267,7 +274,8 @@ namespace KestrelLauncher
                     case "importSaves": ImportSaves(); break;
                     case "refresh": PushState(); break;
                     case "bench": RunBench(Str(m, "standard") == "True" || Str(m, "standard") == "true"); break;
-                    case "checkUpdate": new Thread(() => CheckUpdate(true)) { IsBackground = true }.Start(); break;
+                    case "checkUpdate": CheckUpdate(true); break;
+                    case "installUpdate": InstallUpdate(Str(m, "tag")); break;
                     case "previewReportLog": PreviewReportLog(); break;
                     case "saveReportLog": SaveReportLog(); break;
                     case "report": ReportProblem(Str(m, "text"), Str(m, "log")); break;
@@ -326,63 +334,6 @@ namespace KestrelLauncher
             try { if (IsHandleCreated && !IsDisposed) BeginInvoke(a); } catch (InvalidOperationException) { }
         }
 
-        // ---------------------------------------------------------------- updates (GitHub releases)
-
-        // At start (when "Check for updates at start" is on) and from the Play page's button.
-        private void CheckUpdate(bool manual)
-        {
-            string tag = null;
-            bool failed = false;
-            try
-            {
-                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
-                var req = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/" + Brand.Repo + "/releases/latest");
-                req.UserAgent = "KXR-Launcher";
-                req.Accept = "application/vnd.github+json";
-                req.Timeout = 8000;
-                using (var resp = req.GetResponse())
-                using (var r = new StreamReader(resp.GetResponseStream()))
-                {
-                    var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(r.ReadToEnd());
-                    tag = Str(d, "tag_name");
-                }
-            }
-            catch (WebException e) {
-                var response = e.Response as HttpWebResponse;
-                failed = response == null || response.StatusCode != HttpStatusCode.NotFound;
-                if (response != null) response.Close();
-            }
-            catch (Exception) { failed = true; }
-            bool newer = !failed && !String.IsNullOrEmpty(tag) && Newer(tag, Brand.Version);
-            if (newer) _update = tag;
-            BeginInvokeSafe(() =>
-            {
-                if (newer) SendUpdate();
-                if (!manual) return;
-                Send("updateChecked", null);
-                if (failed) Toast("Could not reach GitHub. Check your connection and try again.", "error");
-                else if (String.IsNullOrEmpty(tag)) Toast("No public stable KXR release is available yet.", "info");
-                else if (newer) Toast("KXR " + tag + " is out. Use the update button on Play to get it.", "ok");
-                else Toast("KXR " + Brand.Version + " is up to date.", "info");
-            });
-        }
-
-        private void SendUpdate() { Send("update", new Dictionary<string, object> { { "tag", _update } }); }
-
-        private static bool Newer(string remote, string local)
-        {
-            Func<string, int[]> parts = s => (s ?? "").Trim().TrimStart('v', 'V').Split('.', '-', '_')
-                .Select(p => { int n; return int.TryParse(p, out n) ? n : -1; }).TakeWhile(n => n >= 0).ToArray();
-            int[] a = parts(remote), b = parts(local);
-            if (a.Length == 0) return false;
-            for (int i = 0; i < Math.Max(a.Length, b.Length); i++)
-            {
-                int x = i < a.Length ? a[i] : 0, y = i < b.Length ? b[i] : 0;
-                if (x != y) return x > y;
-            }
-            return false;
-        }
-
         // ---------------------------------------------------------------- pickers and folders
 
         private void PickGame()
@@ -423,7 +374,7 @@ namespace KestrelLauncher
                 case "art": Directory.CreateDirectory(Path.Combine(_st.AppDir, "art")); Shell(Path.Combine(_st.AppDir, "art")); break;
                 case "game": if (Directory.Exists(_st.GameDir)) Shell(_st.GameDir); break;
                 case "app": Shell(_st.AppDir); break;
-                case "release": Shell("https://github.com/" + Brand.Repo + "/releases/latest"); break;
+
                 case "issues": Shell("https://github.com/" + Brand.Repo + "/issues"); break;
                 case "results": Directory.CreateDirectory(Bench.ResultsDir(_st)); Shell(Bench.ResultsDir(_st)); break;
                 case "benchlog":
@@ -915,6 +866,12 @@ namespace KestrelLauncher
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (_downloading && e.CloseReason == CloseReason.UserClosing) {
+                _update.Cancel();
+                e.Cancel = true;
+                Toast("Stopping the download. Close KXR once it stops.", "info");
+                return;
+            }
             if (_storageBusy) { e.Cancel = true; Toast("Please wait for the cache operation to finish.", "info"); return; }
             _st.Save();
             base.OnFormClosing(e);

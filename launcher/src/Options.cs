@@ -14,8 +14,8 @@ namespace KestrelLauncher
         public const string RuntimeHash = "B9428FE956C8F712D6E10C08F21DBB9A420A28789B1FE624D67C26A6B79CF94F";
         public const string TitleExe = "game_scarlett_master.exe";
         public const string Repo = "AGVibecoder/KXR";
-        public const string Version = "v1.3";
-        public const string AssetName = "KXR-Setup.exe";
+        public const string Version = "v1.4";
+
     }
     internal enum Kind { Choice, Toggle, Text, Folder }
 
@@ -470,7 +470,7 @@ namespace KestrelLauncher
                 "What the launcher does once the game is running. The game keeps writing logs\\play.log either way.",
                 C("Close the launcher", "close"), C("Minimize", "minimize"), C("Stay open", "stay"));
             Toggle("check_updates", "Check for KXR updates at startup", true,
-                "Check the latest stable KXR release on GitHub. You choose whether to download it.");
+                "Check for stable releases when KXR opens. Choose Update on Play to install in this folder and restart KXR.");
             Toggle("mods_enabled", "Load mods", true,
                 "Loads every .dll and .asi in the mods folder when the game starts. Off passes LARP_NO_MODS=1.");
             Add("mods_host_name", "Host name for mods", Kind.Text, "",
@@ -628,5 +628,4 @@ namespace KestrelLauncher
         }
     }
 }
-
 

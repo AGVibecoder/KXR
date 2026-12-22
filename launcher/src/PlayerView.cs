@@ -31,6 +31,11 @@ namespace KestrelLauncher
         Dict storage;
         bool moveCache = true;
         string page, category = "game", query = "", update = "", phase = "", lastResult = "";
+        string download = "";
+        Button updateButton;
+        string UpdateLabel() {
+            return download != "" ? download+" · Cancel" : update=="" ? "Check for updates" : "Update to "+update;
+        }
         int setup;
         Dictionary<string,string> baseline;
         HashSet<string> menu;
@@ -216,7 +221,12 @@ namespace KestrelLauncher
             var screen=System.Windows.Forms.Screen.FromHandle(form.Handle).Bounds;
             hero.Children.Add(tag);hero.Children.Add(word);
             hero.Children.Add(Text(Brand.Version+"     ·     "+form.Adapter+"     ·     "+screen.Width+" × "+screen.Height+" display",14,"#E7D5DB"));
-            var actions=Row(Btn(update==""?"Check for updates":"Get "+update,()=>{if(update=="")Cmd("checkUpdate");else Open("release");}),
+            updateButton=Btn(UpdateLabel(),()=>{
+                if(download!="") Cmd("cancelUpdate");
+                else if(update=="") Cmd("checkUpdate");
+                else Cmd("installUpdate","tag",update);
+            });
+            var actions=Row(updateButton,
                 Btn("Report a problem",()=>Go("Report")),Btn("Setup",()=>Go("Setup")));
             actions.Margin=new Thickness(0,13,0,0);hero.Children.Add(actions);
             var heroBox=new Viewbox {Child=hero,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,0,190)};
@@ -224,7 +234,7 @@ namespace KestrelLauncher
             var play=Btn(form.Preparing?"PREPARING":form.Running?"RUNNING":"PLAY",()=>{
                 if(!st.GameFolderOk()) Go("Setup");else Cmd("play");
             },true);
-            play.FontStyle=FontStyles.Normal;play.FontSize=26;play.FontWeight=FontWeights.Bold;play.MinWidth=188;play.Height=66;play.IsEnabled=!form.Running&&!form.StorageBusy;
+            play.FontStyle=FontStyles.Normal;play.FontSize=26;play.FontWeight=FontWeights.Bold;play.MinWidth=188;play.Height=66;play.IsEnabled=!form.Running&&!form.StorageBusy&&download=="";
             play.RenderTransform=new SkewTransform(-11,0,0,32);
             var left=Stack(Label("Preset"),Btn(PresetName()+"   ⌄",()=>Go("Presets")));
             string fg=st.Get("frame_generation")=="off"?"Frame gen off":Value("frame_generator").Split('(')[0].Trim()+"  "+Value("frame_generation");
@@ -532,6 +542,14 @@ namespace KestrelLauncher
                 case "storageProgress": Alert(Convert.ToString(data));break;
                 case "reportLog": if(logPreview!=null)logPreview.Text=Convert.ToString(data);break;
                 case "reportOpened": Go("Play");break;
+                case "download":
+                    bool wasDownloading=download!="";
+                    download=Read(d,"label");
+                    if(page=="Play") {
+                        if(wasDownloading!=(download!="")) RefreshPage();
+                        else if(updateButton!=null) updateButton.Content=UpdateLabel();
+                    }
+                    break;
                 case "update": update=Read(d,"tag");if(page=="Play")RefreshPage();break;
                 case "launch":
                     phase=Read(d,"phase");

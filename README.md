@@ -5,11 +5,19 @@
 
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
-## Download 1.3
+## Download 1.4
 
-[Windows installer · 118 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.3/KXR-1.3-Setup.exe) &nbsp; · &nbsp; [Portable ZIP · 217 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.3/KXR-1.3-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.3)
+[Windows installer · 118 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.4/KXR-1.4-Setup.exe) &nbsp; · &nbsp; [Portable ZIP · 217 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.4/KXR-1.4-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.4)
+
+**Already on 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.4-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
+
+**Starting with 1.4**, KXR can download, verify and install the next stable update from the Play screen. Choose **Check for updates**, select the available version and confirm. KXR shows progress, updates the current folder and reopens. You can cancel during the download. The High FPS preset leaves your startup update preference alone.
+
+KXR 1.4 keeps the 1.3 game runtime and pipeline cache format. Changing the launcher alone does not require a full shader rebuild. GPU or driver changes can still require new pipelines.
 
 Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
+
+## Rendering and benchmarks from 1.3
 
 KXR 1.3 reduces the work the CPU does before the GPU can draw a busy scene. It also lets you run car paint and puddles at full resolution while keeping glass and water at half resolution.
 

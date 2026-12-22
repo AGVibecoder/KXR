@@ -30,7 +30,7 @@ Set the DXC environment variable to the compiler path if the Windows SDK is in a
 
 ## Assemble a playable build
 
-Use a fresh clone or move the previous stage directory first. The required vendor libraries can be restored from an unmodified KXR 1.1, 1.2 or 1.3 installation. If using the portable package, let the launcher finish its first startup before restoring components. Replace the sample path with the folder containing KXR.exe.
+Use a fresh clone or move the previous stage directory first. The required vendor libraries can be restored from an unmodified KXR 1.1, 1.2, 1.3 or 1.4 installation. If using the portable package, let the launcher finish its first startup before restoring components. Replace the sample path with the folder containing KXR.exe.
 
 ~~~powershell
 ./restore-components.ps1 -Installed 'C:\KXR-clean'
@@ -49,7 +49,7 @@ From a checkout with restored components and no existing stage directory, run th
 ./build.ps1 -Compiler 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 ~~~
 
-The outputs are dist/KXR-1.3-Setup.exe and dist/KXR-1.3-Portable.zip. The build hashes the runtime, groups identical binaries by digest, and embeds a fixed map of their required paths in the launcher. Inno Setup installs all paths. The portable ZIP needs one copy of each binary. Opening the portable launcher checks and copies missing duplicates locally. Keep KXR-Portable.txt in place.
+The outputs are dist/KXR-1.4-Setup.exe and dist/KXR-1.4-Portable.zip. The build hashes the runtime, groups identical binaries by digest, and embeds a fixed map of their required paths in the launcher. Inno Setup installs all paths. The portable ZIP needs one copy of each binary. Opening the portable launcher checks and copies missing duplicates locally. Keep KXR-Portable.txt in place.
 
 To test a fresh install or extracted ZIP, run the following against a clean copy before opening it. This verifies all files and prepares the portable duplicates.
 
@@ -59,3 +59,15 @@ powershell.exe -NoProfile -File ./tests/verify-package.ps1 -Source ./stage -Inst
 
 The skyline is an embedded native drawing in launcher/ui/skyline.xaml. The optional generator launcher/skyline.js reproduces the drawing with Node. Neither the launcher nor the build requires Node.
  The installer and third-party binaries are distributed separately from the source. Keep caches, saves, game files and personal paths out of commits.
+
+## Test the updater
+
+Run the offline checks in Windows PowerShell. Add **-Online** to check the live release metadata without installing an update.
+
+~~~powershell
+powershell.exe -NoProfile -File ./tests/update.ps1 -Build ./stage
+~~~
+
+For a stable release tagged **vX.Y** or **vX.Y.Z**, upload **KXR-X.Y-Setup.exe** or **KXR-X.Y.Z-Setup.exe** to the matching GitHub release before marking it Latest. KXR requires the exact package name, repository URL, byte count and SHA-256 digest. The installer must keep support for the relaunch and launcher mutex arguments and detect the portable marker.
+
+Before publishing, check an upgrade in a disposable copy. Confirm the launcher closes, setup finishes and KXR reopens with the new version. Verify the update leaves the game path, presets, saves and caches in place and preserves portable mode.
