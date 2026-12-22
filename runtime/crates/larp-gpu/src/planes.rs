@@ -473,6 +473,7 @@ mod tests {
     #[test]
     fn aspect_viewport_matches_16_9_and_letterboxes_16_10_and_21_9() {
         assert!(aspect_viewport_for([3840, 2160], [1920, 1080]).is_none());
+        assert!(aspect_viewport_for([2560, 1080], [2560, 1080]).is_none());
         assert!(aspect_viewport_for([3840, 2160], [2560, 1440]).is_none());
         // 1920x1200 (16:10): letterboxed vertically so displayed image is 1920x1080
         let vp = aspect_viewport_for([3840, 2160], [1920, 1200]).unwrap();

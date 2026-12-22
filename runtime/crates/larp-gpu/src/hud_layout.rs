@@ -128,6 +128,8 @@ mod tests {
 
     #[test]
     fn virtual_dimensions_preserve_layout_across_aspects_and_scales() {
+        assert_eq!(virtual_size((2560, 1080), false, 1.0), Some((3840, 2160)));
+        assert_eq!(virtual_size((2560, 1080), true, 1.0), Some((5120, 2160)));
         assert_eq!(virtual_size((3440, 1440), false, 1.0), Some((3840, 2160)));
         assert_eq!(virtual_size((3440, 1440), true, 1.0), Some((5160, 2160)));
         assert_eq!(virtual_size((3440, 1440), true, 0.75), Some((6880, 2880)));

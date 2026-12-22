@@ -9,11 +9,15 @@ KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows
 
 [Windows installer · 118 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.4/KXR-1.4-Setup.exe) &nbsp; · &nbsp; [Portable ZIP · 217 MiB](https://github.com/AGVibecoder/KXR/releases/download/v1.4/KXR-1.4-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.4)
 
+**2560 × 1080 ultrawide** is now available in the launcher and F10 under Display. Restart the game after changing resolution. Fresh installs detect this display size automatically.
+
+**Already on 1.4 and missing this option?** Close the game and launcher, then run the refreshed **KXR-1.4-Setup.exe** in your existing KXR folder. The version is still 1.4, so the updater won’t prompt you for this change.
+
 **Already on 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.4-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
 
 **Starting with 1.4**, KXR can download, verify and install the next stable update from the Play screen. Choose **Check for updates**, select the available version and confirm. KXR shows progress, updates the current folder and reopens. You can cancel during the download. The High FPS preset leaves your startup update preference alone.
 
-KXR 1.4 keeps the 1.3 game runtime and pipeline cache format. Changing the launcher alone does not require a full shader rebuild. GPU or driver changes can still require new pipelines.
+KXR 1.4 adds native ultrawide output at 2560 × 1080 and retains the 1.3 pipeline cache format. GPU or driver changes can still require new pipelines.
 
 Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
 

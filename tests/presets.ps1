@@ -13,6 +13,13 @@ function Read-TestProfile {
     $s.Load(1920,1080)
     return $s
 }
+# Detect ultrawide on first launch, then reload on a different display.
+$s=[Activator]::CreateInstance($store,[object[]]@($dir.ToString()))
+$s.Load(2560,1080)
+if($s.Get('resolution') -ne '2560x1080'){throw 'Ultrawide detection failed'}
+$s.Set('resolution','1920x1080')
+$s.Set('resolution','2560x1080')
+$s.Save()
 $s=Read-TestProfile
 foreach($name in 'High FPS','Recommended','High FPS'){
     $updates=if($name -eq 'Recommended'){'0'}else{'1'}
@@ -34,6 +41,8 @@ foreach($name in 'High FPS','Recommended','High FPS'){
     if($vars['LARP_CACHE_DIR'] -ne "$dir\cache"){throw 'Unexpected cache directory'}
     $s.WriteEasyMenu()
     $schema=Get-Content "$dir\data\7952987A\kxr-easy.tsv" -Raw
+    if($resolution -ne '2560x1080' -or $vars['LARP_RESOLUTION'] -ne '2560x1080'){throw "Ultrawide launch mismatch for $name"}
+    if($schema -notmatch '(?m)^row\tresolution\t[^\r\n]*\t2560x1080\r?$' -or $schema -notmatch '(?m)^choice\t2560x1080\t'){throw 'Missing ultrawide menu choice'}
     foreach($row in 'frame_generator\t[^\r\n]*\txess','frame_generation\t[^\r\n]*\t2x','mvfg_target\t[^\r\n]*\toff','mvfg_strength\t[^\r\n]*\t0'){
         if([regex]::Matches($schema,"(?m)^row\t$row\r?$").Count -ne 2){throw "Check F10 and F11 for $row"}
     }

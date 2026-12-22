@@ -2,6 +2,10 @@
 >
 > — Astra 6.3
 
+**2560 × 1080 ultrawide** is now available in the launcher and F10 under Display. Restart the game after changing resolution. Fresh installs detect this display size automatically.
+
+**Already on 1.4 and missing this option?** Close the game and launcher, then run the refreshed **KXR-1.4-Setup.exe** in your existing KXR folder. The version is still 1.4, so the updater won’t prompt you for this change.
+
 ## Moving from KXR 1.2 or 1.3
 
 **One manual update gets you onto the new updater.** Close the game and KXR, back up your saves and settings, then run **KXR-1.4-Setup.exe**. Select the folder that already contains **KXR.exe**. The installer keeps your game path, settings, presets, saves and shader cache in place.
@@ -18,8 +22,8 @@ Close the game and finish any cache operation before updating. High FPS now resp
 
 ## Runtime and compatibility
 
-This release keeps the **1.3 game runtime**, rendering settings and pipeline cache format. The launcher update itself does not require a full shader rebuild. A different GPU or driver can still require recompilation.
+The runtime now supports native 2560 × 1080 output and keeps the 1.3 pipeline cache format. A different GPU or driver can still require recompilation.
 
 We checked clean installation, upgrades from 1.2 and 1.3, portable extraction and a simulated update through the Play screen with a local release server. We also tested cancellation and rejection of incomplete, corrupted or incorrectly named packages. These checks cover the updater on one Windows system. They do not establish gameplay stability on every PC.
 
-The installer and portable ZIP include the same runtime and graphics libraries. You need your own compatible game files. **KXR-1.4-source.zip** contains the source and build instructions. **KXR-1.4-SHA256SUMS.txt** lists the three package hashes.
+The installer and portable ZIP include the same runtime and graphics libraries. You need your own compatible game files. For the refreshed source and build instructions, use [KXR-1.4-source.zip](https://github.com/AGVibecoder/KXR/releases/download/v1.4/KXR-1.4-source.zip). The automatic GitHub source archives still reflect the original 1.4 tag. **KXR-1.4-SHA256SUMS.txt** lists the three package hashes.

@@ -11,7 +11,7 @@ namespace KestrelLauncher
     {
         public const string Name = "KXR";
         public const string Exe = "kxr37-n7.exe";
-        public const string RuntimeHash = "B9428FE956C8F712D6E10C08F21DBB9A420A28789B1FE624D67C26A6B79CF94F";
+        public const string RuntimeHash = "4ADD9DE921E01350302F6E757DB444A63160030F023F5F34D3DCC3986815D970";
         public const string TitleExe = "game_scarlett_master.exe";
         public const string Repo = "AGVibecoder/KXR";
         public const string Version = "v1.4";
@@ -101,7 +101,7 @@ namespace KestrelLauncher
             Add("resolution", "Resolution", Kind.Choice, "Title Default",
                 "For extra sharpness, try one step up from your screen. More pixels cost FPS, so go one step at a time.\n1920×1080 → 2560×1440      •      2560×1440 → 3840×2160      •      2560×1080 → 3440×1440",
                 C("Game default", "Title Default"), C("1280 x 720", "1280x720"), C("1664 x 936", "1664x936"),
-                C("1920 x 1080", "1920x1080"), C("2560 x 1440", "2560x1440"), C("3440 x 1440", "3440x1440"),
+                C("1920 x 1080", "1920x1080"), C("2560 x 1080", "2560x1080"), C("2560 x 1440", "2560x1440"), C("3440 x 1440", "3440x1440"),
                 C("3840 x 2160", "3840x2160"), C("5120 x 1440", "5120x1440"));
             Add("hud_placement", "HUD placement", Kind.Choice, InGame,
                 "Experimental LarpCity radar layout. Applies on next launch at ultrawide resolutions.",
