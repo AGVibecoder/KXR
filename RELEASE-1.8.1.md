@@ -21,6 +21,7 @@ KXR 1.8.1 makes reflections sharper in the **Recommended** preset, fixes the F8 
 - **A mods folder that is ready to use.** Put mods in **bin/mods** or drop them on the Mods page. You can turn them on and off and remove them there.
 - **VISE mods go where they work.** KXR moves mods made for VISE to VISE's own folder. They start with the game and work with every upscaler, OptiScaler too.
 - **VISE 0.9.8**, with its Luau scripts, is included.
+
 Only add mods from people you trust. A mod can do anything a program on your PC can do.
 
 ## Updating
