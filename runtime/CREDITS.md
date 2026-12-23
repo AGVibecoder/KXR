@@ -5,7 +5,7 @@ Ryuki V1 is built on the work of everyone below. Their commit history is kept in
 ## Tools and research Ryuki V1 was tuned with
 
 - **cuddlyblanket**: larp-frontier (route benchmark, shader research notes) and larp-universalbenchmark. All of Ryuki V1's benchmark numbers come from that route.
-- **letilav0**: VISE (VI Script Extender, MIT), which runs the benchmark route.
+- **letilav0**: VISE (VI Script Extender, MIT), which runs the benchmark route and the F8 menu's game commands.
 - **AMD**: Radeon GPU Detective, Radeon GPU Analyzer and Radeon GPU Profiler, used to find the RDNA 3 hang and tune shaders.
 
 ## Upstream projects and contributors (from larp's own credits)

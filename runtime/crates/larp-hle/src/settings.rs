@@ -18,6 +18,8 @@
 //! boundary before it makes the renderer's resources again
 //! (`larp_game::settings::When::Reset`).
 
+#[cfg(windows)]
+pub mod devmenu;
 mod extra;
 mod file;
 mod look;
@@ -258,7 +260,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             t => t.parse::<f64>().ok().filter(|v| (-2.0..=2.0).contains(v)),
         },
         // One of the option's own values, by its text.
-        Target::HudPlacement | Target::HudScale | Target::Reflex => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
+        Target::HudPlacement | Target::HudScale | Target::Reflex | Target::NeuralRendering => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
         // Also the switch's old numbers, which the documented variable
         // takes: 0 off, 1 on.
         Target::AntiLag2 => match text.trim() {
@@ -333,6 +335,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::UpscalerScale => larp_gpu::dlss::ask_scale(value.unwrap_or(0.5)),
         Target::Sharpening => larp_gpu::sharpen::ask(value.unwrap_or(0.0)),
         Target::Exposure => larp_gpu::planes::ask_exposure(value.unwrap_or(0.0)),
+        Target::NeuralRendering => larp_gpu::dlss::nr::ask(value.unwrap_or(0.0)),
         Target::HudPlacement => larp_gpu::hud_layout::ask_placement(value.unwrap_or(0.0)),
         Target::HudScale => larp_gpu::hud_layout::ask_scale(value.unwrap_or(1.0)),
         Target::FrameGenerator => larp_gpu::dlssfg::ask_generator(value.map(|v| v as u32)),
@@ -389,6 +392,7 @@ fn ours_status(target: Target) -> String {
         Target::Upscaler | Target::UpscalerScale => larp_gpu::dlss::status(),
         Target::Sharpening => larp_gpu::sharpen::status(),
         Target::Exposure => larp_gpu::planes::exposure_status(),
+        Target::NeuralRendering => larp_gpu::dlss::nr::status(),
         Target::HudPlacement | Target::HudScale => String::new(),
         Target::FrameGenerator => larp_gpu::dlssfg::status(),
         Target::TextureDetail => larp_gpu::cardmem::texture_drop_status(),
@@ -802,6 +806,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::HudPlacement
             | Target::HudScale
             | Target::Exposure
+            | Target::NeuralRendering
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
@@ -849,6 +854,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::HudPlacement
             | Target::HudScale
             | Target::Exposure
+            | Target::NeuralRendering
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail

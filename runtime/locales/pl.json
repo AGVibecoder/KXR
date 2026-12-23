@@ -308,6 +308,8 @@
         "setting.motion_blur_limit.label": "Limit rozmycia ruchu",
         "setting.motion_blur_scale.about": "Siła rozmycia ruchu jako mnożnik długości (domyślnie 1).",
         "setting.motion_blur_scale.label": "Siła rozmycia ruchu",
+        "setting.neural_rendering.about": "Rebuilds the finished picture with a neural network, before the interface is drawn. The value is the resolution the network works at: lower is faster. Needs FSR or DLSS upscaling and the files in bin\\nr-dropin. Loads for a few seconds the first time.",
+        "setting.neural_rendering.label": "Neural rendering",
         "setting.nvapi_cvv.about": "Opcjonalna pamięć VRAM widoczna dla CPU przez NVIDIA NVAPI dla kart NVIDIA z Resizable BAR / rozszerzonym BAR1 (> 256 MiB) bez D3D12 GPU_UPLOAD (np. RTX 20 Turing lub RTX 30/40/50 na Windows 10 / przed Win11 24H2). Domyślnie wyłączone; działa od następnego uruchomienia.",
         "setting.nvapi_cvv.label": "NVAPI CPU-Visible VRAM (CVV)",
         "setting.particle_quality.about": "Jakość cząsteczek.",
@@ -479,6 +481,7 @@
         "status.sharpen_off": "Wyłączone.",
         "status.sharpen_title_unsupported": "Własny skaler gry nie jest wyostrzany.",
         "status.taken_next_start": "Zadziała przy następnym uruchomieniu.",
+        "status.texture_drop_guard": "obniżone automatycznie: pamięć wideo jest pełna",
         "status.texture_drop_inactive": "nieaktywne: wybór pasma gry nie jest zastąpiony w tej wersji",
         "status.upscaler_missing": "{0} niedostępny: {1}.",
         "status.waits_frame_reset": "Oczekuje na reset klatki gry."

@@ -312,6 +312,8 @@
         "setting.motion_blur_limit.label": "动态模糊上限",
         "setting.motion_blur_scale.about": "动态模糊强度，长度乘数（游戏默认 1）。",
         "setting.motion_blur_scale.label": "动态模糊强度",
+        "setting.neural_rendering.about": "Rebuilds the finished picture with a neural network, before the interface is drawn. The value is the resolution the network works at: lower is faster. Needs FSR or DLSS upscaling and the files in bin\\nr-dropin. Loads for a few seconds the first time.",
+        "setting.neural_rendering.label": "Neural rendering",
         "setting.nvapi_cvv.about": "针对开启了 Resizable BAR / 扩展 BAR1 (> 256 MiB) 但无法使用 D3D12 GPU_UPLOAD 的 NVIDIA 显卡（如 RTX 20 系，或 Win10 / 旧版 Win11 下的 RTX 30/40/50 系），可选启用 NVAPI CPU 可写显存 (CVV)。默认关闭，下次启动生效。",
         "setting.nvapi_cvv.label": "NVAPI 显存直写 (CVV)",
         "setting.particle_quality.about": "粒子效果品质。",
@@ -483,6 +485,7 @@
         "status.sharpen_off": "已关闭。",
         "status.sharpen_title_unsupported": "游戏自带超分不支持锐化。",
         "status.taken_next_start": "将在下次启动时生效。",
+        "status.texture_drop_guard": "已自动降低：显存已满",
         "status.texture_drop_inactive": "未生效：当前版本未接管游戏的纹理分级选择",
         "status.upscaler_missing": "{0} 不可用：{1}。",
         "status.waits_frame_reset": "等待游戏帧重置。"

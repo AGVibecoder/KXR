@@ -16,7 +16,7 @@ if(!$SkipCompile){
     Push-Location runtime
     try {
         $env:CARGO_ENCODED_RUSTFLAGS=@("--remap-path-prefix=$PWD=KXR","--remap-path-prefix=$env:USERPROFILE=build","--remap-path-prefix=$(if($env:CARGO_HOME){$env:CARGO_HOME}else{"$env:USERPROFILE\.cargo"})=cargo",'-C','link-arg=/PDBALTPATH:%_PDB%') -join [char]31
-        cargo build --locked --release -p larp
+        cargo build --locked --release -p larp -p kxr-devmenu
         if($LASTEXITCODE){throw 'Runtime build failed'}
     } finally { Pop-Location }
 }
@@ -59,6 +59,9 @@ $runtime="$env:CARGO_TARGET_DIR/release/larp.exe"
 $hash=(Get-FileHash $runtime).Hash
 foreach($dir in 'bin','bin/OptiScalerRuntime'){
     Copy-Item $runtime "$stage/$dir/kxr37-n7.exe"
+    # The F8 menu's half that VISE loads.
+    [void][IO.Directory]::CreateDirectory("$stage/$dir/vise/plugins")
+    Copy-Item "$env:CARGO_TARGET_DIR/release/kxr_devmenu.dll" "$stage/$dir/vise/plugins/kxr-devmenu.asi"
 }
 $shaders=Get-ChildItem 'runtime/target/shader-replace' -Recurse -File
 if($shaders | Where-Object Extension -NotIn '.dxil','.interface','.views'){throw 'Unexpected file in shader output'}
@@ -95,8 +98,8 @@ if($StageOnly -or $CodeOnly){return}
 [void][IO.Directory]::CreateDirectory((Join-Path $root 'dist'))
 & $Compiler /Q "/DStageName=$StageName" 'installer/KXR.iss'
 if($LASTEXITCODE){throw 'Installer build failed'}
-& "$root/installer/portable.ps1" -Stage $stage -Output "$root/dist/KXR-1.6.1-Portable.zip"
-'KXR 1.6.1 built'
+& "$root/installer/portable.ps1" -Stage $stage -Output "$root/dist/KXR-1.7-Portable.zip"
+'KXR 1.7 built'
 } finally {
     $env:CARGO_TARGET_DIR=$originalTarget
     $env:CARGO_ENCODED_RUSTFLAGS=$originalFlags

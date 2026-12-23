@@ -43,6 +43,8 @@ larp-shader = { workspace = true, features = ["host"] }
 [features]
 # Debugging switches (frame capture, the host debug layer, per-draw data).
 diagnostics = []
+# Counts what every draw comes to (`census.rs`), for test builds.
+census = []
 # NVIDIA's Aftermath (`aftermath.rs`): off in every build unless asked for.
 aftermath = []
 # (lab) The performance panels' pictures with figures of a run, written by the example

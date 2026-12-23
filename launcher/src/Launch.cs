@@ -58,7 +58,7 @@ namespace KestrelLauncher
             string cache = CacheStorage.Current(st.AppDir);
             env["LARP_BUILD_NAME"] = Brand.Name + " " + Brand.Version;
             env["LARP_SHADER_REPLACE"] = Path.Combine(st.BinDir, "shader-replace");
-            env["LARP_DEFER_LISTS"] = "auto";
+            env["LARP_DEFER_LISTS"] = st.Get("draw_threads") == "helpers" ? "1" : "auto";
             env["KXR37_BUFFER_SUBMIT"] = "1";
             env["KXR37_GAMEPLAY_START"] = "1";
             env["KXR37_RECYCLE_CLEAN"] = "1";
@@ -176,12 +176,14 @@ namespace KestrelLauncher
             if (st.Get("base_quality_profile") != "default") option("base_quality_profile", "CONSOLE_PRESET");
             else env.Remove("LARP_CONSOLE_PRESET");
             option("phone_exposure", "PHONE_EXPOSURE_FIX");
+            option("ds_speaker", "DS_SPEAKER");
             option("ds_touchpad", "DS_TOUCHPAD");
             option("hair_shadows", "HAIR_TILE_SHADOWS");
             if (st.Get("controls") != "auto") option("controls", "CONTROLS");
             option("prompts", "PROMPTS");
             if (st.Get("mods_enabled") != "1") env["LARP_NO_MODS"] = "1";
             if (st.Get("sharpening") != Opts.InGame) env["LARP_SHARPENING"] = st.Get("sharpening");
+            env["LARP_NEURAL_RENDERING"] = preloadOnly || !st.NeuralFiles ? "off" : st.Get("neural_rendering");
             env.Remove("LARP_PRELOAD");
             if (preloadOnly) env["LARP_PRELOAD"] = "1";
             if (preloadOnly) env["LARP_LOG"] = "info";

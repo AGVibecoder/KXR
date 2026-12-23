@@ -183,7 +183,7 @@ namespace KestrelLauncher
             "native_f16", "fast_permute", "shader_loop_exit", "shader_join_edges", "one_queue", "stream_budget",
             "direct_mouse", "mouse_sens", "kb_driving", "ds_triggers", "fsr_dir", "dlss_dir", "neural_dir",
             "neural_dir_nvidia", "diag_log", "diag_frames", "cpu_profile", "overrides", "kestrel_gpu_memory",
-            "mods_host_name"
+            "mods_host_name", "reflection_sharpness"
         };
         private static bool RetiredKey(string raw)
         {
@@ -483,13 +483,14 @@ namespace KestrelLauncher
             new[] { "hdr", "0" }, new[] { "hdr_paper_white", "150" },
             new[] { "hdr_peak", "auto" }, new[] { "upscaler", "fsr41" },
             new[] { "upscaler_mode", "native" }, new[] { "sharpening", "1" },
+            new[] { "neural_rendering", "off" },
             new[] { "frame_generator", "xess" }, new[] { "frame_generation", "2x" },
-            new[] { "mvfg_target", "off" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", "1.20" },
-            new[] { "vignette", "off" }, new[] { "depth_of_field", "off" },
-            new[] { "texture_detail", "full" }, new[] { "texture_streaming_quality", "ultra" },
-            new[] { "aniso_16", "1" }, new[] { "reflection_quality", "low" },
-            new[] { "gi_quality", "high" }, new[] { "volumetrics_quality", "high" },
-            new[] { "volumetrics_lighting", "high" }, new[] { "motion_blur", "off" },
+            new[] { "mvfg_target", "off" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", "1.00" },
+            new[] { "vignette", "off" }, new[] { "depth_of_field", "on" },
+            new[] { "texture_detail", Opts.InGame }, new[] { "texture_streaming_quality", "ultra" },
+            new[] { "aniso_16", "1" }, new[] { "reflection_quality", "ultra" },
+            new[] { "gi_quality", "high" }, new[] { "volumetrics_quality", Opts.InGame },
+            new[] { "volumetrics_lighting", Opts.InGame }, new[] { "motion_blur", "off" },
             new[] { "lighting_quality", "low" },
             new[] { "directional_shadow_quality", "low" }, new[] { "rt_sun_shadows", "low" },
             // The grouped light_rt switch would also force volumetrics to Low.
@@ -520,29 +521,37 @@ namespace KestrelLauncher
             "gamma", "lens_flares_screen_res_div_exponent", "timecycle_quality", "sync_interval",
             "scaling_mode", "graphics_quality_preset", "texture_quality", "desired_fps"
         }.Select(key => new[] { key, Opts.InGame })).ToArray();
-        public bool RecommendedActive()
+        public bool RecommendedActive() { return PictureActive(RecommendedPicture, "ui_recommended_preset"); }
+        public void ApplyRecommended() { ApplyPicture(RecommendedPicture, "ui_recommended_preset"); }
+        // Which built-in preset was chosen. High FPS is told by its values alone.
+        private bool ClearPresetMarks()
         {
-            return Get("ui_recommended_preset") == "1"
-                && RecommendedPicture.All(p => Get(p[0]) == p[1] && Get("ui_f10_" + p[0]) != "1");
+            return _s.Remove("ui_console_preset") | _s.Remove("ui_ingame_preset")
+                | _s.Remove("ui_recommended_preset") | _s.Remove("ui_ps5pro_preset");
         }
-        public void ApplyRecommended()
+        private bool PictureActive(string[][] picture, string mark)
+        {
+            return Get(mark) == "1" && picture.All(p => Get(p[0]) == p[1] && Get("ui_f10_" + p[0]) != "1");
+        }
+        private void ApplyPicture(string[][] picture, string mark)
         {
             var fields = new List<string[]>();
-            foreach (var p in RecommendedPicture) {
+            foreach (var p in picture) {
                 var mapped = GameSettingMap.FirstOrDefault(m => m[0] == p[0]);
                 if (mapped != null)
                     fields.Add(new[] { mapped[1], p[1] == Opts.InGame ? "default" : p[1] });
-                else if (p[0] == "exposure")
-                    fields.Add(new[] { "exposure", "default" });
+                else if ((p[0] == "exposure" || p[0] == "texture_detail") && p[1] == Opts.InGame)
+                    fields.Add(new[] { p[0], "default" }); // an older F10 value must not win
+                else if (p[0] == "neural_rendering")
+                    fields.Add(new[] { p[0], p[1] });
             }
             UpdateGameSettingsIni(fields.ToArray());
-            foreach (var p in RecommendedPicture) {
+            foreach (var p in picture) {
                 _s[p[0]] = p[1];
                 _s.Remove("ui_f10_" + p[0]);
             }
-            _s.Remove("ui_console_preset");
-            _s.Remove("ui_ingame_preset");
-            _s["ui_recommended_preset"] = "1";
+            ClearPresetMarks();
+            _s[mark] = "1";
             SyncGameGraphics();
             ResolveSettings(null);
             Save();
@@ -553,7 +562,7 @@ namespace KestrelLauncher
             new[] { "upscaler", "game" }, new[] { "upscaler_mode", Opts.InGame },
             new[] { "sharpening", "off" }, new[] { "frame_generator", Opts.Get("frame_generator").Default },
             new[] { "frame_generation", "off" },
-            new[] { "mvfg_target", "off" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", Opts.InGame },
+            new[] { "mvfg_target", "off" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", "1.00" },
             new[] { "vignette", Opts.InGame }, new[] { "depth_of_field", Opts.InGame },
             new[] { "aniso_16", "0" }, new[] { "hair_shadows", "0" },
             new[] { "texture_bias", "raw" }, new[] { "texture_detail", Opts.InGame },
@@ -582,8 +591,8 @@ namespace KestrelLauncher
             foreach (var p in ConsolePicture) _s[p[0]] = p[1];
             foreach (var k in ConsolePicture.Concat(ConsoleFields()).Select(p => p[0]))
                 _s.Remove("ui_f10_" + k);
+            ClearPresetMarks();
             _s["ui_console_preset"] = "1";
-            _s.Remove("ui_recommended_preset");
             SyncGameGraphics();
             ResolveSettings(null);
             Save();
@@ -642,7 +651,7 @@ namespace KestrelLauncher
 
         public string ActiveCustomPreset()
         {
-            if (ConsoleActive() || InGameActive() || RecommendedActive()) return null;
+            if (ConsoleActive() || InGameActive() || RecommendedActive() || Ps5ProActive()) return null;
             foreach (string name in CustomPresets())
             {
                 try
@@ -715,7 +724,7 @@ namespace KestrelLauncher
                     }
                 }
                 WriteAtomic(Path.Combine(PresetsDir, name + ".ini"), sb.ToString());
-                if (_s.Remove("ui_console_preset") | _s.Remove("ui_ingame_preset") | _s.Remove("ui_recommended_preset")) Save();
+                if (ClearPresetMarks()) Save();
                 return null;
             }
             catch (Exception ex) { return "Could not save \"" + name + "\": " + ex.Message; }
@@ -754,9 +763,7 @@ namespace KestrelLauncher
                     var gi = launcherPairs.LastOrDefault(p => p[0] == "gi_quality");
                     gamePairs.Add(new[] { "global_illumination_quality", gi == null ? GameDefault("gi_quality") : gi[1] });
                 }
-                _s.Remove("ui_console_preset");
-                _s.Remove("ui_ingame_preset");
-                _s.Remove("ui_recommended_preset");
+                ClearPresetMarks();
                 foreach (var k in AllMenuKeys) if (!Personal(k)) _s.Remove("ui_f10_" + k);
                 Apply(launcherPairs.ToArray(), gamePairs.Count > 0 ? gamePairs.ToArray() : null);
                 return null;

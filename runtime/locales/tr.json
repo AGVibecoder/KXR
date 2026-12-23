@@ -309,6 +309,8 @@
         "setting.motion_blur_limit.label": "Bulanıklık sınırı",
         "setting.motion_blur_scale.about": "Hareket bulanıklığı gücü, uzunluk çarpanı (varsayılan 1).",
         "setting.motion_blur_scale.label": "Bulanıklık ölçeği",
+        "setting.neural_rendering.about": "Rebuilds the finished picture with a neural network, before the interface is drawn. The value is the resolution the network works at: lower is faster. Needs FSR or DLSS upscaling and the files in bin\\nr-dropin. Loads for a few seconds the first time.",
+        "setting.neural_rendering.label": "Neural rendering",
         "setting.nvapi_cvv.about": "D3D12 GPU_UPLOAD bulunmayan ancak Resizable BAR / genişletilmiş BAR1 (> 256 MiB) sahibi NVIDIA GPU'lar (ör. RTX 20 Turing veya Windows 10 / 24H2 öncesi Win11'de RTX 30/40/50) için isteğe bağlı NVAPI CPU-görünür VRAM. Varsayılan kapalı; sonraki başlatmada geçerlidir.",
         "setting.nvapi_cvv.label": "NVAPI CPU-Visible VRAM (CVV)",
         "setting.particle_quality.about": "Parçacık kalitesi.",
@@ -480,6 +482,7 @@
         "status.sharpen_off": "Kapalı.",
         "status.sharpen_title_unsupported": "Oyunun kendi ölçekleyicisi keskinleştirilmez.",
         "status.taken_next_start": "Sonraki başlatmada uygulanır.",
+        "status.texture_drop_guard": "otomatik düşürüldü: video belleği dolu",
         "status.texture_drop_inactive": "etkin değil: bu sürümde oyunun doku seviye seçimi devralınmadı",
         "status.upscaler_missing": "{0} kullanılamıyor: {1}.",
         "status.waits_frame_reset": "Oyunun kare sıfırlaması bekleniyor."

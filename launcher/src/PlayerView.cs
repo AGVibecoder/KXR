@@ -201,6 +201,7 @@ namespace KestrelLauncher
         {
             if(st.HighFpsActive())return "High FPS";
             if(st.RecommendedActive())return "Recommended";
+            if(st.Ps5ProActive())return "PS5 Pro style";
             if(st.InGameActive())return "Set settings ingame";
             if(st.ConsoleActive())return "Console Default";
             var name=st.ActiveCustomPreset();return String.IsNullOrEmpty(name)?"Custom":name;
@@ -297,7 +298,7 @@ namespace KestrelLauncher
                 }
                 int left=0,right=0;
                 Action<string,IEnumerable<string>> group=(title,keys)=>{
-                    var items=keys.Where(Opts.ByKey.ContainsKey).Where(k=>query==""||(title+" "+Opts.Get(k).Label+" "+k).IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
+                    var items=keys.Where(Opts.ByKey.ContainsKey).Where(st.Offered).Where(k=>query==""||(title+" "+Opts.Get(k).Label+" "+k).IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
                     if(items.Length==0)return;
                     var dest=(!wide||left<=right)?a:b;
                     if(dest==a)left+=1+items.Length;else right+=1+items.Length;
@@ -326,7 +327,7 @@ namespace KestrelLauncher
             var name=Stack(heading);name.VerticalAlignment=VerticalAlignment.Center;name.Margin=new Thickness(0,0,8,0);
             bool reflectionLayer=Array.IndexOf(Store.ReflectionLayers,key)>=0;
             if(reflectionLayer) {
-                string effective=value=="auto"?(st.Get("gi_quality")=="ultra"?"Full":"Half"):Value(key);
+                string effective=value=="auto"||st.Get("gi_quality")!="high"?"Half":Value(key);
                 name.Children.Add(Text(st.Get("allow_rt")=="1"?"Resolution · "+effective+" · restart":"Requires ray tracing",11,muted));
             }
             if(presetDefault!=null)name.Children.Add(Text("Preset’s default  ·  "+Value(key,presetDefault),12,muted));
@@ -380,8 +381,9 @@ namespace KestrelLauncher
         {
             var selected=PresetName();
             panel.Children.Add(Label("Built-in presets    /    "+selected));
-            foreach(string item in new[]{"Recommended|presetRecommended|Native FSR 4.1, full textures, fixed XeSS 2×",
+            foreach(string item in new[]{"Recommended|presetRecommended|Native FSR 4.1, Ultra reflections, fixed XeSS 2×",
               "High FPS|presetHighFps|FSR 4.1 Quality, lighter world detail, fixed XeSS 2×",
+              "PS5 Pro style|presetPs5Pro|Higher lighting, shadows and reflections, FSR 4.1 Quality, fixed XeSS 2×. For 16 GB cards",
               "Console Default|presetConsole|Console graphics with high global illumination",
               "Set settings ingame|presetInGame|Adjust graphics with F10 and advanced settings with F11"}) {
                 var p=item.Split('|');

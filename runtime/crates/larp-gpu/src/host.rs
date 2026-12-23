@@ -2242,10 +2242,13 @@ fn create() -> windows::core::Result<Host> {
             .and_then(|a| a.GetDesc1().ok())
             .is_some_and(|d| d.VendorId == 0x1002);
         larp_shader::emit::set_host_amd(is_amd);
+        let device_id = adapter.as_ref().and_then(|a| a.GetDesc1().ok()).map_or(0, |d| d.DeviceId);
+        larp_shader::emit::set_host_rdna3(is_amd && larp_shader::emit::rdna3_device(device_id));
         if is_amd {
             tracing::info!(
                 bvh_fences = larp_shader::emit::bvh_fences_enabled(),
                 heap_first_lane = larp_shader::emit::heap_first_lane_enabled(),
+                kills_go_on = larp_shader::emit::kills_go_on(),
                 "host device: AMD GPU detected (AMD workarounds active; NVIDIA unaffected)"
             );
         }
@@ -14805,6 +14808,12 @@ impl Host {
                 }
             }
         }
+        // Neural rendering's picture in place of the title's, where it is on
+        // (`crate::dlss::nr`): for the generators, the photo and the present alike.
+        let enhanced = crate::dlss::nr::present(self, shown, [own.0, own.1], format);
+        let title = &shown.texture;
+        let shown = enhanced.as_deref().unwrap_or(shown);
+        let texture = &shown.texture;
         // Frame generation shows the frame itself, behind the frames it
         // generates before it, unless the frame is read back at once.
         // A photo the title asked for (`crate::screenshot`) is such a frame:
@@ -14820,7 +14829,7 @@ impl Host {
         let xess = p.xefg.is_some();
         if !streamline
             && !xess
-            && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, [own.0, own.1], [width, height], format, read_now)
+            && crate::dlssfg::present(self, &p.swap_chain, shown, title, &laid, [own.0, own.1], [width, height], format, read_now)
         {
             p.meter.frame(p.hwnd);
             return Some(false);
@@ -15038,11 +15047,14 @@ impl Host {
             let no_tearing = std::env::var("LARP_NO_TEARING")
                 .ok()
                 .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true"));
-            // Also disable ALLOW_TEARING automatically if swap chain exceeds monitor resolution
-            // (e.g., 3840x2160 on a 2560x1440@240Hz DSC display) to prevent No Signal on Alt+Enter.
+            // A picture larger than the monitor (e.g., 3840x2160 on a 2560x1440@240Hz DSC display)
+            // keeps the 1 px shorter window against No Signal on Alt+Enter. On a fast monitor, or
+            // one whose rate is not known, it also goes without tearing, which holds presents to
+            // the refresh rate. A slower one keeps tearing: there the hold is a cap nobody set.
             let oversized = monitor_extent(hwnd).is_some_and(|(mw, mh)| width > mw || height > mh);
             OVERSIZED_SWAPCHAIN.store(oversized, Ordering::Relaxed);
-            TEARING.store(!no_tearing && !oversized && asked.is_ok() && tearing.as_bool(), Ordering::Relaxed);
+            let held = oversized && holds_oversized(monitor_rate(hwnd));
+            TEARING.store(!no_tearing && !held && asked.is_ok() && tearing.as_bool(), Ordering::Relaxed);
             if let Some(target) = crate::mvfg_target::target() {
                 println!("FG: output {width}x{height}, target {target}, tearing allowed {}, oversized {oversized}, separate present queue {}",
                     TEARING.load(Ordering::Relaxed), self.fg_queues.is_some());
@@ -15179,6 +15191,49 @@ impl Host {
 fn window_alive(hwnd: HWND) -> bool {
     // SAFETY: `IsWindow` takes any handle and only asks whether it is a window.
     unsafe { IsWindow(Some(hwnd)) }.as_bool()
+}
+
+/// Whether a picture larger than a monitor of `rate` Hz (0: not known) is presented without tearing.
+fn holds_oversized(rate: u32) -> bool {
+    !(24..=120).contains(&rate)
+}
+
+#[test]
+fn only_slow_known_monitors_lift_the_oversized_hold() {
+    for rate in [60, 75, 100, 120] {
+        assert!(!holds_oversized(rate), "{rate}");
+    }
+    for rate in [0, 1, 144, 165, 240, 360] {
+        assert!(holds_oversized(rate), "{rate}");
+    }
+}
+
+#[test]
+#[ignore = "requires a monitor"]
+fn the_monitors_rate_is_read() {
+    // SAFETY: only names the desktop's window.
+    let rate = monitor_rate(unsafe { windows::Win32::UI::WindowsAndMessaging::GetDesktopWindow() });
+    assert!((24..=1000).contains(&rate), "{rate}");
+    println!("{rate} Hz, held {}", holds_oversized(rate));
+}
+
+/// The refresh rate of the window's monitor in Hz; 0: not known.
+fn monitor_rate(hwnd: HWND) -> u32 {
+    use windows::Win32::Graphics::Gdi::{
+        DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFOEXW, MonitorFromWindow,
+    };
+    let mut info = MONITORINFOEXW::default();
+    info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+    let mut mode = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
+    // SAFETY: queries into structures of ours that name their sizes; the device name is terminated.
+    unsafe {
+        if !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), std::ptr::from_mut(&mut info).cast()).as_bool()
+            || !EnumDisplaySettingsW(PCWSTR(info.szDevice.as_ptr()), ENUM_CURRENT_SETTINGS, &mut mode).as_bool()
+        {
+            return 0;
+        }
+    }
+    mode.dmDisplayFrequency
 }
 
 // Use physical pixels here and in the oversized output safeguard.

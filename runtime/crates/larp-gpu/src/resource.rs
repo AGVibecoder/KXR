@@ -1631,7 +1631,7 @@ pub(crate) fn host_copy_stated(resource: This) -> bool {
 
 /// The host copy of title texture `this` if it is made, without making it
 /// (for diagnostics, which must not count as a use).
-#[cfg(feature = "diagnostics")]
+#[cfg(any(feature = "diagnostics", feature = "census"))]
 pub(crate) fn host_made<'a>(
     this: This,
 ) -> Option<&'a windows::Win32::Graphics::Direct3D12::ID3D12Resource> {
@@ -1896,7 +1896,7 @@ impl HostTexture {
 
     /// A texture of the layer's own that rests in legacy state `rest`
     /// ([`HostTexture::rest`]).
-    fn own(texture: windows::Win32::Graphics::Direct3D12::ID3D12Resource, rest: u32) -> HostTexture {
+    pub(crate) fn own(texture: windows::Win32::Graphics::Direct3D12::ID3D12Resource, rest: u32) -> HostTexture {
         let mut own = HostTexture::new(texture, crate::barriers::LAYOUT_COMMON);
         own.rest = Some(rest);
         own

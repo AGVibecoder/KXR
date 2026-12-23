@@ -310,6 +310,8 @@
         "setting.motion_blur_limit.label": "Límite del desenfoque",
         "setting.motion_blur_scale.about": "Fuerza del desenfoque, un factor sobre su longitud (el del juego es 1).",
         "setting.motion_blur_scale.label": "Escala del desenfoque",
+        "setting.neural_rendering.about": "Rebuilds the finished picture with a neural network, before the interface is drawn. The value is the resolution the network works at: lower is faster. Needs FSR or DLSS upscaling and the files in bin\\nr-dropin. Loads for a few seconds the first time.",
+        "setting.neural_rendering.label": "Neural rendering",
         "setting.nvapi_cvv.about": "VRAM visible por CPU vía NVIDIA NVAPI (opcional) para GPU NVIDIA con Resizable BAR / BAR1 ampliado (> 256 MiB) cuando D3D12 GPU_UPLOAD no está disponible (p. ej. RTX 20 Turing o RTX 30/40/50 en Windows 10 / pre-24H2). Desactivado por defecto; se aplica en el próximo arranque.",
         "setting.nvapi_cvv.label": "NVAPI CPU-Visible VRAM (CVV)",
         "setting.particle_quality.about": "Calidad de las partículas.",
@@ -481,6 +483,7 @@
         "status.sharpen_off": "No.",
         "status.sharpen_title_unsupported": "El escalador del juego no recibe nitidez.",
         "status.taken_next_start": "Se aplica en el próximo inicio.",
+        "status.texture_drop_guard": "reducido automáticamente: la memoria de vídeo está llena",
         "status.texture_drop_inactive": "sin efecto: la elección de banda del juego no es la de la capa en esta versión",
         "status.upscaler_missing": "{0} no está: {1}.",
         "status.waits_frame_reset": "Espera al reinicio de fotograma del juego."

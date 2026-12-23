@@ -1,4 +1,4 @@
-﻿# Windows PowerShell 5.1, x64. Writes only to a new temporary profile.
+# Windows PowerShell 5.1, x64. Writes only to a new temporary profile.
 param([string]$Build=(Join-Path $PSScriptRoot '..\stage'))
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath $Build).Path
@@ -80,6 +80,7 @@ function Assert-Buffers($on,$what){
     }
 }
 if($s.Get('buffer_reuse') -ne '1'){throw 'The buffer option is not on by default'}
+if($s.Get('draw_threads') -ne 'auto'){throw 'Draw preparation is not automatic by default'}
 Assert-Buffers $true 'default'
 $s.Set('buffer_reuse','0')
 $s=Read-TestProfile
@@ -93,3 +94,92 @@ $s.Set('buffer_reuse','1')
 $s=Read-TestProfile
 Assert-Buffers $true 'turned on again'
 'PASS experimental buffer option'
+
+# Every preset leaves the colours as the game draws them.
+foreach($name in 'Recommended','High FPS','PS5 Pro','Console'){
+    if($name -eq 'High FPS'){$s.ApplyHighFps()}elseif($name -eq 'PS5 Pro'){$s.ApplyPs5Pro()}elseif($name -eq 'Recommended'){$s.ApplyRecommended()}else{$s.ApplyConsole()}
+    if($s.Get('saturation') -ne '1.00'){throw "Saturation is not 1.00 in $name"}
+}
+'PASS saturation 1.00 in every preset'
+
+# Global illumination goes from Medium to High; a saved Ultra becomes High.
+foreach($pair in 'medium=medium','high=high','ultra=high'){
+    $ask,$want=$pair -split '='
+    $s.Set('gi_quality',$ask); $s=Read-TestProfile
+    if($s.Get('gi_quality') -ne $want -or $s.ReadGameValues()['global_illumination_quality'] -ne $want){throw "Global illumination $ask is not $want"}
+}
+$ini="$dir\data\7952987A\settings.ini"
+[IO.File]::WriteAllText($ini,([IO.File]::ReadAllText($ini) -replace '(?m)^global_illumination_quality\s*=.*$','global_illumination_quality = ultra'))
+$s=Read-TestProfile; $s.EnsureGlobalIllumination()
+if($s.ReadGameValues()['global_illumination_quality'] -ne 'high'){throw 'Ultra global illumination stayed in the game settings'}
+'PASS global illumination up to High'
+
+# Recommended turns neural rendering off, also when it was set in the game.
+$s.Set('neural_rendering','50%'); $s.Set('ui_f10_neural_rendering','1')
+$s.WriteEasyMenu()
+if($launch.Invoke($null,@($s,$false))['LARP_NEURAL_RENDERING'] -ne 'off' -or (Get-Content "$dir\data\7952987A\kxr-easy.tsv" -Raw) -match 'neural_rendering'){throw 'Neural rendering was offered without its files'}
+New-Item -ItemType Directory -Path "$dir\bin\nr-dropin" -Force | Out-Null
+Set-Content "$dir\bin\nr-dropin\nvngx_dlssnr.dll" 'test'
+$s.WriteEasyMenu()
+if((Get-Content "$dir\data\7952987A\kxr-easy.tsv" -Raw) -notmatch 'neural_rendering'){throw 'Neural rendering is not offered with its files'}
+if($launch.Invoke($null,@($s,$false))['LARP_NEURAL_RENDERING'] -ne '50%'){throw 'Neural rendering did not reach the game'}
+$s.ApplyRecommended(); $s=Read-TestProfile
+if($s.Get('neural_rendering') -ne 'off' -or $s.Get('ui_f10_neural_rendering') -eq '1' -or $launch.Invoke($null,@($s,$false))['LARP_NEURAL_RENDERING'] -ne 'off' -or !$s.RecommendedActive()){throw 'Recommended left neural rendering on'}
+'PASS neural rendering only with its files, off in Recommended'
+
+# Recommended lighting, texture detail and depth of field, also after another preset, in the launcher and in the game's file.
+$s.ApplyHighFps(); $s.UpdateGameSettingsIni([string[][]]@(,[string[]]@('texture_detail','2 levels down'))); $s.ApplyRecommended(); $s=Read-TestProfile
+$default=$asm.GetType('KestrelLauncher.Opts').GetField('InGame',[Reflection.BindingFlags]'Static,Public,NonPublic').GetValue($null)
+$lighting=[ordered]@{lighting_quality='low';reflection_quality='ultra';gi_quality='high';reflection_opaque='auto';reflection_glass='auto';reflection_water='auto';volumetrics_quality=$default;volumetrics_lighting=$default;texture_detail=$default;depth_of_field='on'}
+foreach($key in $lighting.Keys){if($s.Get($key) -ne $lighting[$key]){throw "Recommended $key is '$($s.Get($key))', not '$($lighting[$key])'"}}
+$file=$s.ReadGameValues()
+foreach($pair in 'lighting_quality=low','reflection_quality=ultra','global_illumination_quality=high','volumetrics_quality=default','volumetrics_lighting_quality=default','texture_detail=default'){
+    $field,$want=$pair -split '='; if($file[$field] -ne $want){throw "Recommended writes $field=$($file[$field]), not $want"}
+}
+if($launch.Invoke($null,@($s,$false))['LARP_DOF'] -ne 'on'){throw 'Recommended does not launch with depth of field on'}
+if(!$s.RecommendedActive()){throw 'Recommended is not active after a restart'}
+'PASS Recommended lighting, texture detail and depth of field'
+
+# PS5 Pro style: every value is one its option offers, reaches the game's file and the launch,
+# survives a restart, and leaves nothing behind when another preset is chosen.
+$flags=[Reflection.BindingFlags]'Static,NonPublic'
+$picture=$store.GetProperty('Ps5ProPicture',$flags).GetValue($null)
+$map=@{}; foreach($m in $store.GetField('GameSettingMap').GetValue($null)){$map[$m[0]]=$m[1]}
+$opts=$asm.GetType('KestrelLauncher.Opts'); $any=[Reflection.BindingFlags]'Static,Public,NonPublic'
+$get=$opts.GetMethod('Get',$any,$null,[type[]]@([string]),$null)
+$inGame=$opts.GetField('InGame',$any).GetValue($null)
+$member=[Reflection.BindingFlags]'Instance,Public,NonPublic'
+foreach($p in $picture){
+    $o=$get.Invoke($null,@($p[0])); $choices=$o.GetType().GetField('Choices',$member).GetValue($o)
+    if($choices -and $p[1] -ne $inGame){
+        $values=foreach($c in $choices){$c.GetType().GetField('Value',$member).GetValue($c)}
+        if($values -notcontains $p[1]){throw "PS5 Pro style: $($p[0]) has no choice $($p[1])"}
+    }
+}
+$s.ApplyRecommended(); $s.Set('allow_rt','0'); $resolution=$s.Get('resolution')
+$s.ApplyPs5Pro(); $s=Read-TestProfile
+if(!$s.Ps5ProActive() -or $s.RecommendedActive() -or $s.HighFpsActive() -or $s.ConsoleActive()){throw 'PS5 Pro style is not the active preset after a restart'}
+if($s.Get('resolution') -ne $resolution){throw 'PS5 Pro style changed the resolution'}
+$file=$s.ReadGameValues()
+foreach($p in $picture){
+    if(!$map.ContainsKey($p[0])){continue}
+    $want=if($p[1] -eq $inGame){'default'}else{$p[1]}
+    if($file[$map[$p[0]]] -ne $want){throw "PS5 Pro style: $($map[$p[0]]) is '$($file[$map[$p[0]]])' in the game's file, not $want"}
+}
+$vars=$launch.Invoke($null,@($s,$false))
+foreach($pair in 'LARP_UPSCALER=fsr','LARP_FRAME_GENERATOR=xess','LARP_FRAME_GENERATION=2x','KXR_REFLECTIONS=1'){
+    $k,$v=$pair -split '='; if($vars[$k] -ne $v){throw "PS5 Pro style launches with $k=$($vars[$k])"}
+}
+if([math]::Abs([double]::Parse($vars['LARP_UPSCALER_SCALE'],[Globalization.CultureInfo]::InvariantCulture)-2/3) -gt 0.01){throw "PS5 Pro style renders at $($vars['LARP_UPSCALER_SCALE'])"}
+$s.Set('reflection_quality','low'); if($s.Ps5ProActive()){throw 'A changed setting still counts as PS5 Pro style'}
+$s.ApplyPs5Pro(); $s.ApplyRecommended()
+if($s.Ps5ProActive() -or !$s.RecommendedActive() -or $s.Get('lighting_quality') -ne 'low' -or $s.Get('bvh_quality') -ne $inGame){throw 'PS5 Pro style left settings behind'}
+$s.ApplyPs5Pro(); $s.ApplyConsole(); if($s.Ps5ProActive() -or !$s.ConsoleActive()){throw 'Console Default did not replace PS5 Pro style'}
+'PASS PS5 Pro style, FSR quality, fixed XeSS 2x, values, restart and switching'
+
+# The controller speaker: on unless turned off, kept by presets and a restart, and passed to the game.
+if($s.Get('ds_speaker') -ne '1' -or $launch.Invoke($null,@($s,$false))['LARP_DS_SPEAKER'] -ne '1'){throw 'The controller speaker is not on by default'}
+$s.Set('ds_speaker','0'); $s.ApplyRecommended(); $s.ApplyPs5Pro(); $s=Read-TestProfile
+if($s.Get('ds_speaker') -ne '0' -or $launch.Invoke($null,@($s,$false))['LARP_DS_SPEAKER'] -ne '0'){throw 'The controller speaker does not stay off'}
+$s.Set('ds_speaker','1')
+'PASS controller speaker option'

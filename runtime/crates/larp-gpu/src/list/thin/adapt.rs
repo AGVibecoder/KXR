@@ -26,6 +26,15 @@
 //! [`LIKE_DRAWS`]), as the title's load moves with the camera. Deferring is
 //! kept only if it wins by [`MARGIN`] in most pairs; a tie keeps the title's
 //! threads, which costs less processor time.
+//!
+//! A trial runs the slower way half its time, which shows: on a 5900X with
+//! an RX 7900 XTX the title's threads took 6 ms a frame longer in each of 60
+//! windows, so every minute had six slow seconds in turn with fast ones. So a
+//! trial ends as soon as [`CLEAR_PAIRS`] pairs all say the same, by
+//! [`CLEAR`] on average, and each clear trial that finds the same way again doubles the
+//! time to the next, from twice [`HOLD`] up to [`LONGEST_HOLD`]. A trial with
+//! too few pairs of a like load says nothing: the way kept before it stays
+//! (on a drive through a city one such trial gave a minute to the slower way).
 
 use std::time::{Duration, Instant};
 
@@ -36,8 +45,15 @@ pub(super) const WINDOW: Duration = Duration::from_millis(1000);
 const SETTLE: Duration = Duration::from_millis(200);
 /// Windows of each way per trial.
 pub(super) const PAIRS: usize = 6;
-/// How long the better way is kept before the next trial.
+/// How long the better way is kept before the next trial, if it did not win
+/// clearly.
 pub(super) const HOLD: Duration = Duration::from_secs(60);
+/// The longest a way that keeps winning clearly is kept.
+const LONGEST_HOLD: Duration = Duration::from_secs(16 * 60);
+/// The share by which a way must score better on average to win clearly.
+const CLEAR: f64 = 0.10;
+/// Pairs that end a trial early if one way won them all, and clearly.
+const CLEAR_PAIRS: usize = 2;
 /// Neighbouring windows are compared only if their draws a frame are within
 /// this share of each other.
 const LIKE_DRAWS: f64 = 0.20;
@@ -99,26 +115,64 @@ pub(super) struct Verdict {
     /// Median over the pairs of the score with our threads over the score
     /// without (below 1: deferring better).
     pub(super) ratio: f64,
+    /// One way won clearly ([`CLEAR`]): the median, and every pair but at
+    /// most one of a whole trial.
+    clear: bool,
+    /// There were enough pairs to say anything.
+    enough: bool,
+    /// How long it is kept.
+    pub(super) hold: Duration,
 }
 
-/// Decides from pairs of (deferring, not) windows.
-pub(super) fn verdict(pairs: &[(Window, Window)]) -> Verdict {
-    let mut ratios: Vec<f64> = pairs
+/// The scores of the pairs that can be compared, deferring's over the other's.
+fn ratios(pairs: &[(Window, Window)]) -> Vec<f64> {
+    pairs
         .iter()
         .filter_map(|(on, off)| {
             let (a, b) = (on.score()?, off.score()?);
             let (da, db) = (on.draws(), off.draws());
             ((da - db).abs() <= LIKE_DRAWS * da.max(db)).then_some(a / b)
         })
-        .collect();
+        .collect()
+}
+
+/// Whether a score (deferring's over the other's) is better one way or the
+/// other by `share`.
+fn beyond(ratio: f64, share: f64) -> bool {
+    ratio < 1.0 - share || 1.0 / ratio < 1.0 - share
+}
+
+/// Of `ratios`, the most that say the same way by [`MARGIN`].
+fn agreeing(ratios: &[f64]) -> usize {
+    let won = ratios.iter().filter(|&&r| r < 1.0 - MARGIN).count();
+    let lost = ratios.iter().filter(|&&r| 1.0 / r < 1.0 - MARGIN).count();
+    won.max(lost)
+}
+
+/// Whether the pairs so far settle a trial: enough of them, all won by the
+/// same way, and clearly on average. (Of 240 trials in recorded drives, 202
+/// were settled after two pairs, and none against the whole trial.)
+fn settled(pairs: &[(Window, Window)]) -> bool {
+    let ratios = ratios(pairs);
+    let n = ratios.len();
+    n >= CLEAR_PAIRS && agreeing(&ratios) == n && beyond(ratios.iter().sum::<f64>() / n as f64, CLEAR)
+}
+
+/// Decides from pairs of (deferring, not) windows.
+pub(super) fn verdict(pairs: &[(Window, Window)]) -> Verdict {
+    let mut ratios = ratios(pairs);
+    let agreeing = agreeing(&ratios);
     let wins = ratios.iter().filter(|&&r| r < 1.0 - MARGIN).count();
     ratios.sort_by(f64::total_cmp);
     let n = ratios.len();
     let ratio = if n == 0 { 1.0 } else if n % 2 == 1 { ratios[n / 2] } else { (ratios[n / 2 - 1] + ratios[n / 2]) / 2.0 };
     // Most pairs, and at least half the trial's (a trial of few usable
     // pairs keeps the title's threads).
-    let defer = n * 2 >= PAIRS && wins * 2 > n && ratio < 1.0 - MARGIN;
-    Verdict { defer, pairs: n, wins, ratio }
+    let settled = settled(pairs);
+    let enough = settled || n * 2 >= PAIRS;
+    let defer = enough && wins * 2 > n && ratio < 1.0 - MARGIN;
+    let clear = settled || (n * 2 >= PAIRS && agreeing + 1 >= n && beyond(ratio, CLEAR));
+    Verdict { defer, pairs: n, wins, ratio, clear, enough, hold: HOLD }
 }
 
 #[derive(Debug)]
@@ -140,6 +194,10 @@ pub(super) struct Adapt {
     relief_until: Option<Instant>,
     relief_count: u32,
     first_scene: bool,
+    /// The way that won the last trial clearly, and how long it was kept.
+    kept: Option<(bool, Duration)>,
+    /// The way the last trial with enough pairs chose.
+    chosen: Option<bool>,
     defer: bool,
     phase: Phase,
     last: Option<Instant>,
@@ -155,6 +213,8 @@ impl Adapt {
             relief_until: None,
             relief_count: 0,
             first_scene: false,
+            kept: None,
+            chosen: None,
             defer: true,
             phase: Phase::Trying { since: now, defer: true, window: Window::default(), waiting: None, pairs: Vec::new() },
             last: None,
@@ -258,18 +318,28 @@ impl Adapt {
                 *defer = !*defer;
                 *since = now;
                 self.defer = *defer;
-                if pairs.len() < PAIRS {
+                if pairs.len() < PAIRS && !(self.defer && settled(pairs)) {
                     return None;
                 }
-                let v = verdict(pairs);
+                let mut v = verdict(pairs);
                 if self.first_scene && v.pairs == 0 {
                     self.defer = true;
                     self.phase = Phase::Warming { since: None };
                     return None;
                 }
                 self.first_scene = false;
+                if v.clear {
+                    let before = self.kept.filter(|&(way, _)| way == v.defer).map_or(HOLD, |(_, hold)| hold);
+                    v.hold = (before * 2).min(LONGEST_HOLD);
+                }
+                if v.enough {
+                    self.kept = v.clear.then_some((v.defer, v.hold));
+                    self.chosen = Some(v.defer);
+                } else if let Some(way) = self.chosen {
+                    v.defer = way;
+                }
                 self.defer = v.defer;
-                self.phase = Phase::Keeping { until: now + HOLD };
+                self.phase = Phase::Keeping { until: now + v.hold };
                 Some(v)
             }
         }
@@ -333,7 +403,7 @@ mod tests {
         assert!(v.is_empty());
         let v = run(&mut a, &mut now, &mut drawn, 15.0, |defer, _| (if defer { 20.0 } else { 30.0 }, 6200));
         assert_eq!(v.len(), 1);
-        assert_eq!(v[0].pairs, PAIRS);
+        assert_eq!(v[0].pairs, CLEAR_PAIRS);
         assert!(v[0].defer);
     }
 
@@ -360,7 +430,7 @@ mod tests {
         let v = run(&mut a, &mut at, &mut drawn, 14.0, |defer, _| (if defer { 25.0 } else { 33.0 }, 6000));
         assert_eq!(v.len(), 1, "{v:?}");
         assert!(v[0].defer, "{v:?}");
-        assert_eq!(v[0].pairs, PAIRS);
+        assert_eq!(v[0].pairs, CLEAR_PAIRS);
         assert!(a.defer());
     }
 
@@ -417,11 +487,14 @@ mod tests {
     fn the_way_is_kept_for_the_hold_then_tried_again() {
         let (mut at, mut drawn) = (Instant::now(), 0);
         let mut a = Adapt::new(at);
-        let v = run(&mut a, &mut at, &mut drawn, 14.0, |defer, _| (if defer { 25.0 } else { 33.0 }, 6000));
+        // Better, but not clearly: a whole trial, and the shortest hold.
+        let v = run(&mut a, &mut at, &mut drawn, 12.5, |defer, _| (if defer { 25.0 } else { 27.0 }, 6000));
         assert_eq!(v.len(), 1);
+        assert!(v[0].defer, "{v:?}");
+        assert_eq!((v[0].pairs, v[0].hold), (PAIRS, HOLD));
         // Kept: no trial (no switching) until the hold ends.
         let mut switched = false;
-        let end = at + HOLD - Duration::from_secs(1);
+        let end = at + HOLD - Duration::from_secs(2);
         while at < end {
             at += Duration::from_millis(25);
             drawn += 6000;
@@ -433,5 +506,86 @@ mod tests {
         let v = run(&mut a, &mut at, &mut drawn, 16.0, |defer, _| (if defer { 40.0 } else { 33.0 }, 6000));
         assert_eq!(v.len(), 1, "{v:?}");
         assert!(!v[0].defer);
+    }
+
+    #[test]
+    fn a_way_that_keeps_winning_clearly_is_tried_ever_more_rarely() {
+        for ours_better in [true, false] {
+            let (mut at, mut drawn) = (Instant::now(), 0);
+            let mut a = Adapt::new(at);
+            let (mut slow, mut frames) = (0.0, 0.0);
+            let v = run(&mut a, &mut at, &mut drawn, 3600.0, |defer, _| (if defer == ours_better { 22.0 } else { 28.0 }, 5000));
+            let holds: Vec<u64> = v.iter().map(|v| v.hold.as_secs() / 60).collect();
+            assert_eq!(holds, [2, 4, 8, 16, 16, 16], "{v:?}");
+            assert!(v.iter().all(|v| v.defer == ours_better && v.pairs == CLEAR_PAIRS));
+            // Two seconds or so of the slower way a trial.
+            run(&mut a, &mut at, &mut drawn, 1200.0, |defer, _| {
+                let ms = if defer == ours_better { 22.0 } else { 28.0 };
+                (ms, 5000)
+            });
+            let mut last = at;
+            let end = at + Duration::from_secs(1200);
+            while at < end {
+                let ms = if a.defer() == ours_better { 22.0 } else { 28.0 };
+                at += Duration::from_secs_f64(ms / 1000.0);
+                drawn += 5000;
+                a.frame(at, drawn);
+                let took = (at - last).as_secs_f64();
+                last = at;
+                frames += took;
+                if ms > 25.0 { slow += took; }
+            }
+            assert!(slow <= 4.5, "{slow} of {frames}");
+        }
+    }
+
+    #[test]
+    fn a_change_of_the_better_way_goes_back_to_short_holds() {
+        let (mut at, mut drawn) = (Instant::now(), 0);
+        let mut a = Adapt::new(at);
+        let v = run(&mut a, &mut at, &mut drawn, 300.0, |defer, _| (if defer { 22.0 } else { 28.0 }, 5000));
+        assert_eq!(v.iter().map(|v| v.hold.as_secs()).collect::<Vec<_>>(), [120, 240]);
+        let v = run(&mut a, &mut at, &mut drawn, 200.0, |defer, _| (if defer { 28.0 } else { 22.0 }, 5000));
+        assert!(!v.is_empty() && !v[0].defer, "{v:?}");
+        assert_eq!(v[0].hold.as_secs(), 120);
+    }
+
+    #[test]
+    fn a_trial_with_too_few_like_pairs_keeps_the_way_before_it() {
+        for ours_better in [true, false] {
+            let (mut at, mut drawn) = (Instant::now(), 0);
+            let mut a = Adapt::new(at);
+            let ms = |defer| if defer == ours_better { 22.0 } else { 28.0 };
+            let v = run(&mut a, &mut at, &mut drawn, 100.0, |defer, _| (ms(defer), 5000));
+            assert_eq!(v.len(), 1);
+            assert_eq!((v[0].defer, v[0].hold.as_secs()), (ours_better, 120));
+            // The load differs from each window to the next.
+            let v = run(&mut a, &mut at, &mut drawn, 60.0, |defer, _| (ms(defer), if defer { 3000 } else { 6000 }));
+            assert_eq!(v.len(), 1, "{v:?}");
+            assert_eq!((v[0].pairs, v[0].defer, v[0].hold), (0, ours_better, HOLD));
+            assert_eq!(a.defer(), ours_better);
+            // A trial that can tell goes on from the hold there was.
+            let v = run(&mut a, &mut at, &mut drawn, 60.0, |defer, _| (ms(defer), 5000));
+            assert_eq!(v.len(), 1, "{v:?}");
+            assert_eq!((v[0].defer, v[0].hold.as_secs()), (ours_better, 240));
+        }
+    }
+
+    #[test]
+    fn pairs_that_disagree_do_not_end_a_trial_early() {
+        let w = |ms: f64| Window { frames: 40, ms: 40.0 * ms, steps: 0.0, steps_n: 39, draws: 40.0 * 5000.0 };
+        assert!(!settled(&[(w(22.0), w(28.0))]));
+        assert!(settled(&[(w(22.0), w(28.0)); 2]));
+        assert!(settled(&[(w(28.0), w(22.0)); 2]));
+        assert!(!settled(&[(w(22.0), w(28.0)), (w(28.0), w(22.0))]));
+        // One weak pair beside a clear one settles it; a tie does not.
+        assert!(settled(&[(w(22.0), w(28.0)), (w(22.0), w(23.0))]));
+        assert!(!settled(&[(w(22.0), w(28.0)), (w(22.0), w(22.0))]));
+        assert!(!settled(&[(w(22.0), w(23.0)); 2]));
+        // One pair that disagrees with five leaves a whole trial clear.
+        let mut pairs = vec![(w(22.0), w(28.0)); 5];
+        pairs.insert(0, (w(23.0), w(22.0)));
+        let v = verdict(&pairs);
+        assert!(v.defer && v.clear, "{v:?}");
     }
 }

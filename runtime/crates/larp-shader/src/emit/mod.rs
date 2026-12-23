@@ -744,6 +744,50 @@ fn live_quads_host() -> bool {
     lower::host_is_amd() && !on_wine()
 }
 
+/// Programs that remove the device on AMD's Windows driver when their killed lanes go on
+/// (found by redline, GPL-3.0): these leave at the kill whatever `LARP_KILLS_GO_ON` says.
+const AMD_UNSAFE_KILLS_GO_ON: [u64; 5] = [
+    0x35df_f737_5942_8365,
+    0x43fc_2af1_f709_20f1,
+    0x59b1_ba49_4f18_c894,
+    0xb375_6505_5f2f_7d3b,
+    0xc10e_7d95_d826_6d2a,
+];
+
+static HOST_RDNA3: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tells the translator that the host GPU is an RX 7000 card ([`rdna3_device`]): killed pixels
+/// going on ([`kills_go_on`]) is confirmed only there.
+pub fn set_host_rdna3(on: bool) {
+    HOST_RDNA3.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the PCI device id of an AMD adapter is a discrete RDNA 3 card (Navi 31 to 33).
+pub fn rdna3_device(device: u32) -> bool {
+    matches!(device, 0x7440..=0x749F)
+}
+
+/// Whether the programs [`NoLiveQuads`] takes have every lane go on past the kill, the killed
+/// ones until the export, which discards them, instead of leaving at the kill (larp #3535).
+/// A lane that leaves takes its quad partners from the lanes beside it: the level of detail
+/// of a texture they sample after the kill is undefined, which shows as thin stepped outlines
+/// above tree canopies. No lane asks its quad in this form either, which is what removed the
+/// device on AMD's Windows driver.
+///
+/// `LARP_KILLS_GO_ON`: `0` turns it off, `1` on; unset, on for RX 7000 cards only.
+pub fn kills_go_on() -> bool {
+    static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    let asked = *ASKED.get_or_init(|| kills_go_on_asked(std::env::var("LARP_KILLS_GO_ON").ok().as_deref()));
+    live_quads_host() && asked.unwrap_or(HOST_RDNA3.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn kills_go_on_asked(value: Option<&str>) -> Option<bool> {
+    match value?.trim().to_ascii_lowercase().as_str() {
+        "0" | "off" | "false" | "no" | "none" => Some(false),
+        "1" | "on" | "true" | "yes" | "all" => Some(true),
+        _ => None,
+    }
+}
 /// [`translate`] with every pixel program's killed lanes leaving at the kill, whatever
 /// `LARP_NO_LIVE_QUADS` says: the form [`NoLiveQuads`] picks, for tools and tests.
 pub fn translate_leaving_at_kills(container: &[u8]) -> Result<HostShader, ShaderError> {
@@ -757,7 +801,8 @@ pub fn translate_leaving_at_kills(container: &[u8]) -> Result<HostShader, Shader
 /// [`translate`] of the program built. A pixel program whose killed lanes go on with their
 /// quad ([`structure::live_quad_sources`]) and does not translate so is translated with them
 /// leaving at the kill ([`structure::without_live_quads`]), as before they went on; so is
-/// one `LARP_NO_LIVE_QUADS` takes ([`NoLiveQuads`]), without the first form being tried.
+/// one `LARP_NO_LIVE_QUADS` takes ([`NoLiveQuads`]), without the first form being tried,
+/// unless every lane is to go on there ([`kills_go_on`]).
 fn translate_built(c: &Container, native: &NativeProgram, p: &ir::Program) -> Result<HostShader, ShaderError> {
     FELL_BACK.with(|f| f.set(None));
     if native.stage != HwStage::Ps {
@@ -765,6 +810,12 @@ fn translate_built(c: &Container, native: &NativeProgram, p: &ir::Program) -> Re
         return structure::without_live_quads(|| translate_structured(c, native, p));
     }
     if no_live_quads().takes(live_quads_host(), by_hash::hash(c)) && !structure::live_quad_sources(p).is_empty() {
+        if kills_go_on() && !AMD_UNSAFE_KILLS_GO_ON.contains(&by_hash::hash(c)) {
+            match lower::with_kills_going_on(|| translate_structured(c, native, p)) {
+                Err(e) => FELL_BACK.with(|f| f.set(Some(e))),
+                done => return done,
+            }
+        }
         return structure::without_live_quads(|| translate_structured(c, native, p));
     }
     match translate_structured(c, native, p) {
@@ -1572,6 +1623,30 @@ fn signature(part: &[u8]) -> Result<Vec<container::SigElement>, ShaderError> {
         });
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod kills_go_on_tests {
+    #[test]
+    fn the_switch_reads_its_words_and_leaves_the_rest_to_the_host() {
+        for (value, asked) in [(None, None), (Some(""), None), (Some("of"), None), (Some(" 0 "), Some(false)), (Some("All"), Some(true))] {
+            assert_eq!(super::kills_go_on_asked(value), asked, "{value:?}");
+        }
+        // No AMD host in tests: nothing changes there.
+        assert!(!super::kills_go_on());
+    }
+
+    #[test]
+    fn rx_7000_cards_are_told_by_device_id() {
+        // RX 7900 XTX, 7800 XT, 7600.
+        for rdna3 in [0x744C, 0x747E, 0x7480] {
+            assert!(super::rdna3_device(rdna3), "{rdna3:#06x}");
+        }
+        // RX 5700 XT, 6900 XT, 6700 XT, 6600, 6500 XT, 9070 XT, integrated.
+        for other in [0x731F, 0x73BF, 0x73DF, 0x73FF, 0x743F, 0x7550, 0x164E] {
+            assert!(!super::rdna3_device(other), "{other:#06x}");
+        }
+    }
 }
 
 #[cfg(test)]

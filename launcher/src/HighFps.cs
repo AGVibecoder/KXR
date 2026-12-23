@@ -41,7 +41,7 @@ namespace KestrelLauncher
             new[] { "nvapi_cvv", Opts.InGame },
             new[] { "graphics_quality_preset", Opts.InGame },
             new[] { "texture_quality", Opts.InGame },
-            new[] { "saturation", Opts.InGame },
+            new[] { "saturation", "1.00" },
             new[] { "vignette", Opts.InGame },
             new[] { "depth_of_field", Opts.InGame },
             new[] { "allow_rt", "1" },
@@ -185,9 +185,7 @@ namespace KestrelLauncher
                 if (HighFpsInGame.Contains(p[0])) _s[owner] = "1";
                 else _s.Remove(owner);
             }
-            _s.Remove("ui_console_preset");
-            _s.Remove("ui_ingame_preset");
-            _s.Remove("ui_recommended_preset");
+            ClearPresetMarks();
             SyncGameGraphics();
             ResolveSettings(null);
             if (!TrySave()) throw new IOException("Could not save the High FPS preset.");

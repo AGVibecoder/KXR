@@ -1,11 +1,11 @@
-﻿param([Parameter(Mandatory)][string]$Stage,[Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string]$Stage,[Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath $Stage).Path
 $items=@(Get-ChildItem -LiteralPath $root -Force -Recurse)
 if($items|Where-Object {$_.Attributes -band [IO.FileAttributes]::ReparsePoint}){throw 'Stage contains a link'}
 $files=@($items|Where-Object {!$_.PSIsContainer})
 $paths=@($files|ForEach-Object {[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/')})
-$allowed=@('KXR.exe','LICENSE.txt','bin/kxr37-n7.exe','bin/OptiScalerRuntime/kxr37-n7.exe')
+$allowed=@('KXR.exe','LICENSE.txt','bin/kxr37-n7.exe','bin/OptiScalerRuntime/kxr37-n7.exe','bin/vise/plugins/kxr-devmenu.asi','bin/OptiScalerRuntime/vise/plugins/kxr-devmenu.asi')
 $allowed+=Get-Content "$PSScriptRoot/../components.sha256"|ForEach-Object {($_ -split '  ',2)[1].Replace('\','/')}
 $allowed+=@('CREDITS.md','README.txt','runtime.env','bin/OptiScalerRuntime/OptiScaler.ini','bin/OptiScalerRuntime/vise/vise.ini','bin/vise/vise.ini')
 foreach($file in $allowed){if($file -notin $paths){throw "Missing package file $file"}}

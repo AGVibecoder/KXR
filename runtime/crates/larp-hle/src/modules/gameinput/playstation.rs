@@ -1490,6 +1490,11 @@ mod host {
             right: [0xFF; 11],
         };
         let mut sent_lightbar: Option<[u8; 3]> = None;
+        // The pad's own speaker plays the title's calls and radio only over USB,
+        // and not while headphones are in the pad.
+        use super::super::speaker;
+        let speaker_capable = kind == Sony::DualSense && !bluetooth;
+        let (mut sent_speaker, mut headphones) = (false, false);
         let mut write_failed = false;
         // Clear any leftover adaptive-trigger resistance from a previous
         // session before the title sets new effects (#1285).
@@ -1504,7 +1509,12 @@ mod host {
             let wanted_triggers = triggers();
             let lightbar = lightbar();
             let need_lightbar = lightbar.is_some() && lightbar != sent_lightbar;
-            if (wanted != sent || wanted_triggers != sent_triggers || need_lightbar)
+            let speaker_on = speaker_capable && !headphones && speaker::wants_hid();
+            let speaker_changed = speaker_on != sent_speaker;
+            if (wanted != sent
+                || wanted_triggers != sent_triggers
+                || need_lightbar
+                || speaker_changed)
                 && reports.output > 0
                 && !wrote.is_null()
             {
@@ -1512,7 +1522,7 @@ mod host {
                 sent = wanted;
                 sent_triggers = wanted_triggers;
                 sent_lightbar = lightbar;
-                let report = rumble_report_with_lightbar(
+                let mut report = rumble_report_with_lightbar(
                     kind,
                     bluetooth,
                     reports.output,
@@ -1521,8 +1531,15 @@ mod host {
                     outgoing_triggers,
                     lightbar,
                 );
-                if !write(handle, wrote, &report) && !write_failed && !RELEASING.load(Ordering::Acquire)
-                {
+                if speaker_changed {
+                    speaker::set_hid(&mut report[1..], speaker_on);
+                }
+                let written = write(handle, wrote, &report);
+                if written && speaker_changed {
+                    sent_speaker = speaker_on;
+                    speaker::hid_ready(speaker_on);
+                }
+                if !written && !write_failed && !RELEASING.load(Ordering::Acquire) {
                     write_failed = true;
                     tracing::info!(
                         pad = kind.name(),
@@ -1597,6 +1614,9 @@ mod host {
                 }
             }
             let report = &reports.input[..got as usize];
+            if speaker_capable && report.len() == 64 && report[0] == 1 {
+                headphones = report[54] & 1 != 0;
+            }
             // The adapter without a pad: nothing held, and no pad listed.
             let state = if dongle && dongle_empty(report) {
                 gestures.reset();
@@ -1625,6 +1645,15 @@ mod host {
                 wanted = asked;
             }
         };
+        if sent_speaker {
+            speaker::hid_ready(false);
+            if reports.output > 0 && !wrote.is_null() {
+                let mut report =
+                    release_report(kind, bluetooth, reports.output, sent_lightbar.is_some());
+                speaker::set_hid(&mut report[1..], false);
+                let _ = write(handle, wrote, &report);
+            }
+        }
         if RELEASING.load(Ordering::Acquire) {
             if let Some(pad) = lock().iter_mut().find(|pad| pad.id == id) {
                 pad.releasing = true;

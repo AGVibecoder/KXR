@@ -5,15 +5,15 @@
 
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
-## Download 1.6.1
+## Download 1.7
 
-[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.6.1/KXR-1.6.1-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.6.1/KXR-1.6.1-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.6.1)
+[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.7/KXR-1.7-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.7/KXR-1.7-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.7)
 
-**Already on 1.4 or later?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.6.1 in the same folder, then reopens.
+**Already on 1.4 or later?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.7 in the same folder, then reopens.
 
-**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.6.1-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
+**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.7-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
 
-KXR 1.6 keeps the 1.3 pipeline cache format. GPU or driver changes can still require new pipelines.
+KXR 1.7 keeps the 1.3 pipeline cache format, but translates shaders again after this update. Expect the first start to take longer. GPU or driver changes can still require new pipelines.
 
 Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
 
@@ -28,9 +28,16 @@ Both packages include the same runtime and graphics libraries. The native launch
 
 You also need 64-bit Windows 10 version 2004 or later, .NET Framework 4.8 and a compatible Direct3D 12 graphics card and driver.
 
-**The minimum is an estimate we have not tested.** We have only run KXR 1.6 on one PC, with a Ryzen 9 5900X (no 3D V-Cache), a 24 GB Radeon RX 7900 XTX and 32 GB of memory, and KXR is tuned on that processor. At 2560 × 1440 FSR Native with Ultra texture streaming, KXR 1.5 used up to 16 GB of video memory and 12 to 17 GB of system memory.
+**The minimum is an estimate we have not tested.** We have only run KXR on one PC, with a Ryzen 9 5900X (no 3D V-Cache), a 24 GB Radeon RX 7900 XTX and 32 GB of memory, and KXR is tuned on that processor. At 2560 × 1440 FSR Native with Ultra texture streaming, KXR 1.5 used up to 16 GB of video memory and 12 to 17 GB of system memory.
 
 Near the minimum, close other programs and start with the **High FPS** preset or a lower resolution.
+
+## New in 1.7
+
+- **No hidden FPS limit.** With an output resolution above your monitor's, KXR 1.6 held every frame to the refresh rate. That no longer happens on monitors up to 120 Hz. You may see tearing. Set the environment variable `LARP_NO_TEARING=1` to bring the hold back.
+- **Texture detail that follows your video memory.** When the graphics card is full, KXR lowers streamed texture detail by itself and gives it back when there is room.
+- **PS5 Pro style preset**, an F8 menu for time, weather and traffic, and calls and radio through the DualSense speaker over USB.
+- **Updated Recommended preset.** Ultra reflections, depth of field on, and volumetrics and texture detail at the game's default. Apply it again to get the new values.
 
 ## Smoother driving in 1.6
 
@@ -118,8 +125,9 @@ This is a target. Real FPS can exceed it. At 2×, dropping below 36 real FPS put
 
 | Preset | Picture | Frame generation |
 |---|---|---|
-| Recommended | FSR Native, full textures, high volumetrics, vignetting off, depth of field off and motion blur off | Fixed XeSS 2× |
+| Recommended | FSR Native, Ultra reflections, depth of field on, vignetting off and motion blur off | Fixed XeSS 2× |
 | High FPS | FSR 4.1 Quality and lighter world detail | Fixed XeSS 2× |
+| PS5 Pro style | FSR 4.1 Quality with higher lighting, shadows and reflections. A community estimate, not Sony's settings | Fixed XeSS 2× |
 | Console Default | Game defaults with High global illumination | Off |
 | Set settings ingame | Keep current choices and edit them in game | Player controlled |
 

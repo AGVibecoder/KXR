@@ -822,6 +822,8 @@ struct Inputs {
     vectors_jittered: bool,
     vectors_at_output: bool,
     camera: Option<Camera>,
+    /// Which dispatch they are of, from 1 on.
+    serial: u64,
 }
 
 static COPIES: Mutex<Option<Arc<InputCopies>>> = Mutex::new(None);
@@ -926,7 +928,8 @@ fn input_copies(depth: &ID3D12Resource, vectors: &ID3D12Resource) -> Option<Arc<
 pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
     // Streamline's frame generation (`crate::slfg`) and XeSS's
     // (`crate::xefg`) tag the same copies.
-    if generated_each() == 0 && !crate::xefg::on() && !(crate::slfg::live() && asked() != 0) {
+    // Neural rendering (`crate::dlss::nr`) reads them too.
+    if !generation_takes_inputs() && !crate::dlss::nr::on() {
         return;
     }
     let _zone = larp_tracy::zone!("frame generation: copy the frame's inputs");
@@ -968,6 +971,7 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
         vectors_jittered: d.vectors_jittered,
         vectors_at_output: d.vectors_at_output,
         camera: CAMERA_SOURCE.get().and_then(|read| read()),
+        serial: SERIAL.fetch_add(1, Relaxed) + 1,
     };
     // (The list the submission will name: with calls written down, not the
     // title's, `crate::list::thin`.)
@@ -981,6 +985,63 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
     }
     pending.push((key, inputs));
     PENDING_ANY.store(true, Relaxed);
+}
+
+static SERIAL: AtomicU64 = AtomicU64::new(0);
+
+/// (tests) A dispatch's inputs as if its list had been submitted.
+#[cfg(test)]
+pub(crate) fn submit_for_test(depth: &ID3D12Resource, vectors: &ID3D12Resource, size: [u32; 2], reset: bool) {
+    *held(&SUBMITTED) = Some(Inputs {
+        copies: Arc::new(InputCopies { depth: depth.clone(), vectors: vectors.clone(), made_for: [(0, 0, 0); 2] }),
+        render: size,
+        vectors_size: size,
+        vectors_scale: [1.0; 2],
+        jitter: [0.0; 2],
+        reset,
+        planes: [0.1, 1000.0],
+        fov: 1.0,
+        depth_inverted: true,
+        vectors_jittered: false,
+        vectors_at_output: false,
+        camera: None,
+        serial: SERIAL.fetch_add(1, Relaxed) + 1,
+    });
+}
+
+/// Whether a frame generator takes the inputs at the present.
+fn generation_takes_inputs() -> bool {
+    generated_each() != 0 || crate::xefg::on() || (crate::slfg::live() && asked() != 0)
+}
+
+/// What neural rendering reads of the frame about to be presented.
+pub(crate) struct NrInputs {
+    pub vectors: ID3D12Resource,
+    pub vectors_size: [u32; 2],
+    pub vectors_scale: [f32; 2],
+    pub reset: bool,
+    pub serial: u64,
+    /// The share of the copies, kept until the list that names them has run.
+    pub hold: Box<dyn std::any::Any + Send>,
+}
+
+/// The inputs of the dispatch last submitted, for neural rendering, which
+/// runs ahead of the generators: left for the generator that takes them at
+/// the same present, and taken where none will (a reset would count again).
+pub(crate) fn peek_for_nr() -> Option<NrInputs> {
+    let mut submitted = held(&SUBMITTED);
+    let inputs = submitted.as_ref().map(|i| NrInputs {
+        vectors: i.copies.vectors.clone(),
+        vectors_size: i.vectors_size,
+        vectors_scale: i.vectors_scale,
+        reset: i.reset,
+        serial: i.serial,
+        hold: Box::new(i.copies.clone()),
+    });
+    if !generation_takes_inputs() && wanted().1 == 0 {
+        *submitted = None;
+    }
+    inputs
 }
 
 fn take_pending<T>(pending: &mut Vec<(usize, T)>, list: usize) -> Option<T> {
@@ -2272,6 +2333,7 @@ pub(crate) fn present(
     host: &Host,
     swap_chain: &IDXGISwapChain3,
     shown: &crate::resource::HostTexture,
+    title: &ID3D12Resource,
     over: &[Over],
     size: [u32; 2],
     window: [u32; 2],
@@ -2283,7 +2345,10 @@ pub(crate) fn present(
     // since its last present, if any, is it (`crate::hudless`). Consumed
     // here whether or not this frame is generated: a copy of an earlier
     // frame's composite is never taken for a later one's.
-    let hudless = crate::hudless::presented(&shown.texture);
+    // `title` is the title's own texture, `shown` neural rendering's in its
+    // place where that is on: then the copy, made before it, is not of the
+    // picture shown and is left out.
+    let hudless = crate::hudless::presented(title).filter(|_| shown.texture == *title);
     let target = wanted();
     if target.1 == 0 && generated_each() == 0 {
         // Off, and nothing of ours is left.

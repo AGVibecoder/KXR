@@ -312,6 +312,8 @@
         "setting.motion_blur_limit.label": "Limite flou mouv.",
         "setting.motion_blur_scale.about": "Intensité du flou de mouvement, facteur sur sa longueur (1 par défaut).",
         "setting.motion_blur_scale.label": "Intensité flou mouv.",
+        "setting.neural_rendering.about": "Rebuilds the finished picture with a neural network, before the interface is drawn. The value is the resolution the network works at: lower is faster. Needs FSR or DLSS upscaling and the files in bin\\nr-dropin. Loads for a few seconds the first time.",
+        "setting.neural_rendering.label": "Neural rendering",
         "setting.nvapi_cvv.about": "VRAM visible par le CPU via NVIDIA NVAPI (optionnel) pour les GPU NVIDIA avec Resizable BAR / BAR1 étendu (> 256 Mio) sans D3D12 GPU_UPLOAD (ex. RTX 20 Turing ou RTX 30/40/50 sous Windows 10 / avant Win11 24H2). Désactivé par défaut ; prend effet au prochain démarrage.",
         "setting.nvapi_cvv.label": "NVAPI CPU-Visible VRAM (CVV)",
         "setting.particle_quality.about": "Qualité des particules.",
@@ -483,6 +485,7 @@
         "status.sharpen_off": "Désactivé.",
         "status.sharpen_title_unsupported": "L'upscaler du titre n'est pas affiné.",
         "status.taken_next_start": "Pris en compte au prochain démarrage.",
+        "status.texture_drop_guard": "réduit automatiquement : mémoire vidéo pleine",
         "status.texture_drop_inactive": "inactif : choix de bande du titre non remplacé dans cette version",
         "status.upscaler_missing": "{0} indisponible : {1}.",
         "status.waits_frame_reset": "En attente de réinitialisation d'image du titre."

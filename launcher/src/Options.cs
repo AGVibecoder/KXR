@@ -14,7 +14,7 @@ namespace KestrelLauncher
         public const string RuntimeHash = "4ADD9DE921E01350302F6E757DB444A63160030F023F5F34D3DCC3986815D970";
         public const string TitleExe = "game_scarlett_master.exe";
         public const string Repo = "AGVibecoder/KXR";
-        public const string Version = "v1.6.1";
+        public const string Version = "v1.7";
 
     }
     internal enum Kind { Choice, Toggle, Text, Folder }
@@ -130,6 +130,9 @@ namespace KestrelLauncher
                 C("Balanced", "balanced"), C("Performance", "performance"), C("Ultra performance", "ultra performance"));
             Add("sharpening", "Sharpening", Kind.Choice, InGame, "How much the upscaled picture is sharpened.",
                 G(), C("Off", "off"), C("0.1"), C("0.2"), C("0.3"), C("0.4"), C("0.5"), C("0.6"), C("0.7"), C("0.8"), C("0.9"), C("1"));
+            Add("neural_rendering", "Neural rendering", Kind.Choice, "off",
+                "Rebuilds the finished picture with a neural network, before the interface is drawn. The percentage is the resolution the network works at. Lower is faster. On an RX 7900 XTX at 3440x1440 the network alone takes about 16 ms per frame at 100% and 9 ms at 75%. Needs an FSR or DLSS upscaler, an RDNA 3 card and the files in bin\\nr-dropin. The first seconds show the normal picture while it loads.",
+                C("Off", "off"), C("50%"), C("67%"), C("75%"), C("100%"));
             Add("frame_generation", "Frame generation", Kind.Choice, InGame,
                 "We recommend Off for the most responsive controls. Choose 2× or higher for smoother motion with a compatible upscaler.",
                 G(), C("Off", "off"), C("2x"), C("3x"), C("4x"));
@@ -169,6 +172,8 @@ namespace KestrelLauncher
                 "Chooses the game's starting graphics profile. Your individual settings still apply. Restart required.",
                 C("Game default", "default"), C("Series X", "sx"), C("Series S", "ss"), C("PS5", "ps5"), C("PS5 Pro", "ps5pro"));
             Toggle("phone_exposure", "Steady phone exposure", false, "Keep scene brightness stable when opening and closing the phone. Restart required.");
+            Toggle("ds_speaker", "Controller speaker", true,
+                "Play phone calls and police radio on the DualSense's own speaker, as on the PS5. Needs a USB cable and no headphones in the controller. Restart required.");
             Add("ds_touchpad", "PlayStation touchpad", Kind.Choice, "off",
                 "Use the controller's native input for map pan and pinch zoom. Full adds directional swipes. Split also maps a right-side click to Menu. Restart required.",
                 C("Off", "off"), C("Map only", "map"), C("Full", "on"), C("Split click", "split"));
@@ -187,7 +192,7 @@ namespace KestrelLauncher
                 G(), C("Off","off"), C("On","on"));
             AddEngineVals("graphics_quality_preset", "Graphics quality index (experimental)", "The game accepts this index. A visual effect has not been confirmed.", "0","1","2","3");
             AddEngineQuality("texture_quality", "Texture quality (experimental)", "The game accepts this value. A visual effect has not been confirmed. Use Texture detail for streaming resolution.");
-            Add("saturation", "Saturation", Kind.Choice, InGame, "Adjust colour intensity in SDR and HDR10. 1.00 keeps the original colours. Recommended uses 1.20. Unavailable in the separate OptiScaler runtime.",
+            Add("saturation", "Saturation", Kind.Choice, InGame, "Adjust colour intensity in SDR and HDR10. 1.00 keeps the original colours, and every preset uses it. Unavailable in the separate OptiScaler runtime.",
                 G(), C("0.75"), C("0.85"), C("0.95"), C("1.00"), C("1.10"), C("1.20"), C("1.30"), C("1.40"));
             Add("vignette", "Vignetting", Kind.Choice, InGame,
                 "Darkens the edges of the picture. Off removes the final vignette. Changes apply on the next launch.",
@@ -214,16 +219,16 @@ namespace KestrelLauncher
             Add("reflection_quality", "Reflection quality", Kind.Choice, InGame, "Choose Default to use the game’s reflection quality, or select a specific level.",
                 G(), C("Low", "low"), C("Medium", "medium"), C("High", "high"), C("Ultra", "ultra"));
             Add("reflection_opaque", "Car paint & puddles", Kind.Choice, "auto",
-                "Reflection resolution for opaque surfaces including car paint and puddles. Auto uses half resolution with High GI and full resolution with Ultra GI. Half uses half the render width and height. Full uses the render resolution and costs more GPU time. Restart the game to apply.",
+                "Reflection resolution for opaque surfaces including car paint and puddles. Auto and Half use half the render width and height. Full uses the render resolution, costs more GPU time and needs Global illumination on High. Restart the game to apply.",
                 C("Auto", "auto"), C("Half", "half"), C("Full", "full"));
             Add("reflection_glass", "Glass reflections", Kind.Choice, "auto",
-                "Reflection resolution for glass and windows. Auto uses half resolution with High GI and full resolution with Ultra GI. Half uses half the render width and height. Full uses the render resolution and costs more GPU time. Restart the game to apply.",
+                "Reflection resolution for glass and windows. Auto and Half use half the render width and height. Full uses the render resolution, costs more GPU time and needs Global illumination on High. Restart the game to apply.",
                 C("Auto", "auto"), C("Half", "half"), C("Full", "full"));
             Add("reflection_water", "Water reflections", Kind.Choice, "auto",
-                "Reflection resolution for water and pools. Auto uses half resolution with High GI and full resolution with Ultra GI. Half uses half the render width and height. Full uses the render resolution and costs more GPU time. Restart the game to apply.",
+                "Reflection resolution for water and pools. Auto and Half use half the render width and height. Full uses the render resolution, costs more GPU time and needs Global illumination on High. Restart the game to apply.",
                 C("Auto", "auto"), C("Half", "half"), C("Full", "full"));
-            Add("gi_quality", "Global illumination", Kind.Choice, "high", "High is the minimum to avoid lighting artifacts.",
-                C("High", "high"), C("Ultra", "ultra"));
+            Add("gi_quality", "Global illumination", Kind.Choice, "high", "High is the highest level KXR offers, because Ultra causes lighting artifacts. Medium is the console's own level and traces reflections differently.",
+                C("Medium", "medium"), C("High", "high"));
             Add("volumetrics_quality", "Volumetrics quality", Kind.Choice, InGame, "Quality of volumetric fog and light shafts (saved to settings.ini).",
                 G(), C("Low", "low"), C("Medium", "medium"), C("High", "high"), C("Ultra", "ultra"));
             Add("volumetrics_lighting", "Volumetric lighting", Kind.Choice, InGame, "Quality of lighting inside volumetric effects (saved to settings.ini).",
@@ -310,6 +315,9 @@ namespace KestrelLauncher
             Add("preload_threads", "Compile threads", Kind.Choice, "high",
                 "How many CPU threads build shaders at the start.",
                 C("High", "high"), C("Max", "max"), C("Medium", "medium"), C("Low", "low"));
+            Add("draw_threads", "Draw preparation", Kind.Choice, "auto",
+                "Automatic tries now and then whether KXR's helper threads or the game's own threads are faster, and keeps the better one. Always helper threads never tries, which avoids short slower moments on PCs where the helpers win. Restart required.",
+                C("Automatic", "auto"), C("Always helper threads", "helpers"));
             Toggle("buffer_reuse", "Smoother driving (experimental)", true,
                 "Prepares buffers earlier and skips repeated work on ones that did not change. In our fast driving tests frame-to-frame jitter dropped by about 20%, with no FPS gain and no improvement when standing still. Restart the game to apply. Turn it off if you see flickering or missing objects.");
             Toggle("high_fps_detail", "Lighter world detail", false,

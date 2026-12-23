@@ -54,6 +54,8 @@ use windows::core::Interface;
 
 use crate::object::This;
 
+pub mod nr;
+
 /// The title's upscaler is answered by DLSS or FSR where the host has one
 /// (checked when the title loads; with neither, the title keeps its own).
 /// `LARP_UPSCALER=off` leaves the title's own, unhooked.

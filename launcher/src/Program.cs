@@ -235,6 +235,12 @@ namespace KestrelLauncher
                         Toast("Recommended applied. Resolution unchanged.", "ok");
                         PushState();
                         break;
+                    case "presetPs5Pro":
+                        if (GameRunning()) { Toast("Close the game first.", "info"); break; }
+                        _st.ApplyPs5Pro();
+                        Toast("PS5 Pro style applied. Resolution unchanged.", "ok");
+                        PushState();
+                        break;
                     case "presetInGame":
                         if (GameRunning()) { Toast("Close the game first.", "info"); break; }
                         _st.ApplyInGame();
@@ -727,7 +733,7 @@ namespace KestrelLauncher
         private string BenchSetup()
         {
             var parts = new List<string>();
-            parts.Add((_st.RecommendedActive() ? "Recommended" : _st.HighFpsActive() ? "High FPS" : _st.ConsoleActive() ? "Console Default" : "Custom") + " settings");
+            parts.Add((_st.RecommendedActive() ? "Recommended" : _st.HighFpsActive() ? "High FPS" : _st.Ps5ProActive() ? "PS5 Pro style" : _st.ConsoleActive() ? "Console Default" : "Custom") + " settings");
             parts.Add(Label("resolution"));
             parts.Add(Label("upscaler") + " " + Label("upscaler_mode"));
             parts.Add(Label("frame_generator") + " " + Label("frame_generation") + ", target " + Label("mvfg_target"));

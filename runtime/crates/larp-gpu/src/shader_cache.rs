@@ -104,6 +104,10 @@ fn build() -> &'static [u8; 32] {
             hash.update(value.as_bytes());
             hash.update(&[0]);
         }
+        // And whether those programs' killed lanes go on to the export (`LARP_KILLS_GO_ON`).
+        if larp_shader::emit::kills_go_on() {
+            hash.update(b"LARP_KILLS_GO_ON\0");
+        }
         // And which clean-up passes ran over the translated code.
         hash.update(&larp_shader::emit::shader_opt().to_le_bytes());
         *hash.finalize().as_bytes()

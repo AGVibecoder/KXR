@@ -1,0 +1,15 @@
+[package]
+name = "kxr-devmenu"
+description = "The part of KXR's F8 menu that runs game commands, as a plugin of VISE."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "kxr_devmenu"
+crate-type = ["cdylib"]
+
+[lints]
+workspace = true

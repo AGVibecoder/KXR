@@ -16,7 +16,7 @@
 //! that group's two channels into a ring; a thread of ours plays the ring on
 //! channels 3 and 4 (the actuators) of the controller's 4-channel USB audio
 //! endpoint, "Speakers (DualSense Wireless Controller)", through WASAPI in
-//! shared mode. Channels 1 and 2 (the pad's speaker) stay silent. When the
+//! shared mode. The pad's own speaker (channel 2) is [`super::speaker`]'s. When the
 //! group has nothing to play the title skips it, and the endpoint plays
 //! silence.
 //!
@@ -50,13 +50,13 @@ const GROUPS: usize = 0x18;
 const GROUP_SIZE: usize = 0x820;
 /// In a group: channel buffer pointers, channel count, output object,
 /// output (send) count.
-const GROUP_BUFFERS: usize = 0x670;
-const GROUP_CHANNELS: usize = 0x7d0;
-const GROUP_OUTPUT: usize = 0x7b0;
+pub(super) const GROUP_BUFFERS: usize = 0x670;
+pub(super) const GROUP_CHANNELS: usize = 0x7d0;
+pub(super) const GROUP_OUTPUT: usize = 0x7b0;
 const GROUP_SENDS: usize = 0x7cc;
 
 /// Samples per channel in a mixer frame.
-const FRAME: usize = 256;
+pub(super) const FRAME: usize = 256;
 /// The mixer's and the controller's rate.
 const RATE: u32 = 48_000;
 /// Ring capacity in stereo frames (~85 ms); older audio is dropped beyond it.
@@ -232,6 +232,11 @@ unsafe extern "system" fn output_step(group: usize) -> usize {
                 take(group);
             }
         }
+    }
+    // SAFETY: as above.
+    #[cfg(windows)]
+    unsafe {
+        super::speaker::capture(group);
     }
     let original = TRAMPOLINE.load(Ordering::Relaxed);
     // SAFETY: our trampoline executes the displaced prologue and jumps back.
@@ -423,6 +428,10 @@ pub(super) unsafe fn apply_asked(base: usize, size: usize) {
         std::ptr::copy_nonoverlapping(patch.as_ptr(), at as *mut u8, patch.len());
         VirtualProtect(at as *const _, patch.len(), old, &mut old);
     }
+    // SAFETY: as this function's contract.
+    if let Err(error) = unsafe { super::speaker::install(base, size) } {
+        tracing::warn!(%error, "controller speaker not available");
+    }
     HOOKED.store(true, Ordering::Release);
     if setting == HapticsSetting::ForceOn || super::playstation::present() {
         start_player();
@@ -437,6 +446,7 @@ pub(super) unsafe fn apply_asked(base: usize, size: usize) {
 #[cfg(windows)]
 mod player {
     use super::{BACKLOG, GAIN, LOG, RATE, STOPPING, interleave, lock};
+    use super::super::speaker;
     use std::sync::atomic::Ordering;
     use std::time::{Duration, Instant};
 
@@ -596,6 +606,8 @@ mod player {
                 buffer = size,
                 "haptics: playing on the controller's channels 3 and 4"
             );
+            // Until this returns, the title may send the pad speaker's sounds here.
+            let _speaker = speaker::Endpoint::start(rate, channels);
             let target = TARGET_FRAMES.min(size);
             let mut frames = vec![[0f32; 2]; size as usize];
             let mut mixed = vec![0f32; size as usize * channels];
@@ -611,7 +623,7 @@ mod player {
                     continue;
                 }
                 let want = (target - padding) as usize;
-                let (got, stats) = {
+                let (haptic, stats) = {
                     let mut guard = lock();
                     let Some(ring) = guard.as_mut() else {
                         return Ok(());
@@ -628,11 +640,14 @@ mod player {
                 };
                 // Nothing to play: let the endpoint run dry (it plays silence)
                 // rather than add latency ahead of the next haptic sound.
+                let got = haptic.max(want.min(speaker::queued()));
                 if got > 0 {
+                    frames[haptic..got].fill([0.0; 2]);
                     let data = render.GetBuffer(got as u32)?;
                     let gain = f32::from_bits(GAIN.load(Ordering::Relaxed));
                     let out = &mut mixed[..got * channels];
                     interleave(&frames[..got], gain, channels, out);
+                    speaker::render(out, channels);
                     if float {
                         std::ptr::copy_nonoverlapping(out.as_ptr(), data.cast::<f32>(), out.len());
                     } else {

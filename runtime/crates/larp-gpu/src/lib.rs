@@ -233,3 +233,6 @@ pub use watch::{
 };
 
 pub mod hud_layout;
+
+#[cfg(feature = "census")]
+mod census;

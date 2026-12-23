@@ -58,6 +58,18 @@ pub(crate) struct Answers {
 }
 
 impl Answers {
+    #[cfg(feature = "census")]
+    pub(crate) fn of(count: u32, value: u64) -> Self {
+        Self { words: (0..count).map(|_| [AtomicU64::new(value), AtomicU64::new(0)]).collect() }
+    }
+    #[cfg(feature = "census")]
+    pub(crate) fn set(&self, index: u32, value: u64) {
+        self.words[index as usize][0].store(value, Ordering::Relaxed);
+    }
+    #[cfg(feature = "census")]
+    pub(crate) fn get(&self, index: u32) -> u64 {
+        self.words[index as usize][0].load(Ordering::Relaxed)
+    }
     fn answer(&self, index: u32) -> usize {
         std::ptr::from_ref(&self.words[index as usize][0]) as usize
     }
@@ -486,6 +498,37 @@ pub(crate) fn end(list: &crate::host::HostList, heap: This, kind: u32, index: u3
         let at = std::ptr::from_ref(heap.answers.pending(index)) as *mut u8;
         list.defer_write(at, crate::queue::Written::Own(0), 8);
     }
+}
+
+/// A query of the layer's own (`crate::census`) on a list without an open one.
+#[cfg(feature = "census")]
+pub(crate) fn census_begin(list: &crate::host::HostList, answers: &Arc<Answers>, index: u32) {
+    let mut q = list.queries().state();
+    list.queries().touched.store(true, Ordering::Relaxed);
+    q.hold(answers);
+    q.open.push(Open {
+        answers: answers.clone(),
+        index,
+        draws: 0,
+        recorded: 0,
+        slots: Vec::new(),
+        fresh: true,
+        segments: 0,
+        cut: false,
+        lost: false,
+    });
+    q.begin_segment(list);
+    list.queries().open.store(true, Ordering::Relaxed);
+}
+
+#[cfg(feature = "census")]
+pub(crate) fn census_end(list: &crate::host::HostList) {
+    let mut q = list.queries().state();
+    q.end_segment(list);
+    if let Some(mut o) = q.open.pop() {
+        q.flush(list, &mut o);
+    }
+    list.queries().open.store(false, Ordering::Relaxed);
 }
 
 /// A title draw on `list` (`ran`: recorded on the host), with title

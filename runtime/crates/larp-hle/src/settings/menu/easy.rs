@@ -206,7 +206,7 @@ impl Easy {
                             "fps" => "frame_rate",
                             "sharpening" => "upscaler_sharpening",
                             "upscaler_mode" | "frame_generation" | "frame_generator"
-                            | "texture_detail" | "exposure" => row.key.as_str(),
+                            | "texture_detail" | "exposure" | "neural_rendering" => row.key.as_str(),
                             _ => row.target.as_str(),
                         };
                         match s
@@ -439,6 +439,7 @@ impl Easy {
                 "fps",
                 "texture_detail",
                 "exposure",
+                "neural_rendering",
             ] {
                 let Some(v) = changes.get(k) else { continue };
                 if self.changes.get(k) == Some(v) {

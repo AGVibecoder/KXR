@@ -34,7 +34,8 @@
 //!   title retry refused loads tens of thousands of times a frame and shed
 //!   slowly, so nothing here moves it; the player can ask for coarser
 //!   streamed textures (the texture detail, [`ask_texture_drop`]), which the
-//!   title then streams by its own level choice;
+//!   title then streams by its own level choice, and the layer asks for them
+//!   itself while the card is full ([`Guard`]);
 //! - the rest is required and is never refused.
 //!
 //! What was given up is counted in every build and said with the account's
@@ -204,10 +205,134 @@ pub fn ask_texture_drop(levels: u32) {
 /// coarsest stays.
 const MOST_TEXTURE_DROP: u32 = 2;
 
-/// The levels below the title's choice; read at every band the title
-/// chooses.
+/// The levels below the title's choice, the player's and the guard's
+/// together; read at every band the title chooses.
 pub fn texture_drop() -> u32 {
-    TEXTURE_DROP.load(Relaxed) as u32
+    ((TEXTURE_DROP.load(Relaxed) + GUARD_DROP.load(Relaxed)) as u32).min(MOST_TEXTURE_DROP)
+}
+
+/// The levels [`Guard`] takes off beside the player's.
+static GUARD_DROP: AtomicU64 = AtomicU64::new(0);
+
+/// Lowers the streamed textures' detail by itself while the card is full,
+/// and gives it back once there is room. Past the budget the system moves
+/// memory to the PC's and refuses allocations, which shows as missing or
+/// broken textures (4K on a card too small for it).
+///
+/// It goes by the demand: the use less the free space of the streamed
+/// textures' heaps, which stays in the use until a heap is empty.
+struct Guard {
+    level: u32,
+    over_since: Option<Instant>,
+    room_since: Option<Instant>,
+    changed: Option<Instant>,
+    /// When a level was last given back.
+    restored: Option<Instant>,
+    /// How long there must be room before a level is given back.
+    hold: Duration,
+}
+
+/// Over the target this long before a level goes; past the budget itself,
+/// [`GUARD_URGENT`].
+const GUARD_OVER: Duration = Duration::from_secs(1);
+const GUARD_URGENT: Duration = Duration::from_millis(250);
+/// The title drops levels through its own jobs: the least time between two changes.
+const GUARD_SETTLE: Duration = Duration::from_secs(4);
+/// The bounds of [`Guard::hold`]: it doubles each time a level given back
+/// had to go again within [`GUARD_RELAPSE`], so the detail does not swing.
+const GUARD_HOLD: Duration = Duration::from_secs(20);
+const GUARD_HOLD_MOST: Duration = Duration::from_secs(320);
+const GUARD_RELAPSE: Duration = Duration::from_secs(60);
+
+impl Guard {
+    const fn new() -> Self {
+        Self { level: 0, over_since: None, room_since: None, changed: None, restored: None, hold: GUARD_HOLD }
+    }
+
+    /// One look at the card: `free` is the free space of the streamed
+    /// textures' heaps, `most` the levels the player's choice leaves.
+    /// Whether the level changed.
+    fn step(&mut self, now: Instant, f: Figures, free: u64, most: u32) -> bool {
+        if self.level > most {
+            self.level = most;
+            self.changed = Some(now);
+            return true;
+        }
+        let demand = f.used.saturating_sub(free);
+        let urgent = f.used > f.budget;
+        let settled = self.changed.is_none_or(|at| now.duration_since(at) >= GUARD_SETTLE);
+        if urgent || demand > f.target() {
+            self.room_since = None;
+            let since = *self.over_since.get_or_insert(now);
+            let wait = if urgent { GUARD_URGENT } else { GUARD_OVER };
+            if self.level >= most || !settled || now.duration_since(since) < wait {
+                return false;
+            }
+            if self.restored.take().is_some_and(|at| now.duration_since(at) < GUARD_RELAPSE) {
+                self.hold = (self.hold * 2).min(GUARD_HOLD_MOST);
+            }
+            self.level += 1;
+        } else {
+            self.over_since = None;
+            // A level given back needs room of its own: an eighth of the budget.
+            if self.level == 0 || demand + f.budget / 8 > f.target() {
+                self.room_since = None;
+                return false;
+            }
+            let since = *self.room_since.get_or_insert(now);
+            if !settled || now.duration_since(since) < self.hold {
+                return false;
+            }
+            self.level -= 1;
+            self.restored = Some(now);
+        }
+        (self.over_since, self.room_since, self.changed) = (None, None, Some(now));
+        true
+    }
+}
+
+/// `LARP_VRAM_GUARD=0`: the detail is left as the player chose it.
+fn guard_on() -> bool {
+    static ON: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| std::env::var("LARP_VRAM_GUARD").map_or(true, |v| v.trim() != "0"));
+    *ON
+}
+
+/// Runs [`Guard`] at a frame's begin, ten times a second at most.
+pub(crate) fn guard_tick() {
+    const EVERY: Duration = Duration::from_millis(100);
+    static GUARD: Mutex<(Guard, Option<Instant>, u32)> = Mutex::new((Guard::new(), None, 0));
+    if !guard_on() || !TEXTURE_DROP_PLACED.load(Relaxed) {
+        return;
+    }
+    let now = Instant::now();
+    let mut held = GUARD.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (guard, last, said) = &mut *held;
+    if last.is_some_and(|at| now.duration_since(at) < EVERY) {
+        return;
+    }
+    *last = Some(now);
+    let Some(f) = figures() else { return };
+    let free = crate::texheap::bytes().map_or(0, |[heaps, taken]| heaps.saturating_sub(taken));
+    let most = MOST_TEXTURE_DROP.saturating_sub(TEXTURE_DROP.load(Relaxed) as u32);
+    let before = guard.level;
+    if !guard.step(now, f, free, most) {
+        return;
+    }
+    GUARD_DROP.store(u64::from(guard.level), Relaxed);
+    // Bounded: a long session on a full card would fill the log.
+    if *said < 40 {
+        *said += 1;
+        println!(
+            "VRAM guard     streamed textures {} level(s) lower than chosen (was {before}): {} MB in use ({} MB of it free \
+             for textures), target {} MB, budget {} MB",
+            guard.level,
+            f.used >> 20,
+            free >> 20,
+            f.target() >> 20,
+            f.budget >> 20
+        );
+    }
 }
 
 /// The title's band choice is the layer's: [`ask_texture_drop`] reaches it.
@@ -218,7 +343,11 @@ pub fn texture_drop_placed() {
 /// The texture detail's line for the menu: empty when it takes effect.
 pub fn texture_drop_status() -> String {
     if TEXTURE_DROP_PLACED.load(Relaxed) {
-        String::new()
+        if GUARD_DROP.load(Relaxed) == 0 {
+            String::new()
+        } else {
+            larp_core::i18n::text("status.texture_drop_guard").to_owned()
+        }
     } else {
         larp_core::i18n::text("status.texture_drop_inactive").to_owned()
     }
@@ -351,4 +480,87 @@ pub(crate) fn line(a: &crate::hostmem::Account, kept: u64) -> String {
         c[PLACED_SMALL],
         mb(c[PLACED_SMALL_SAVED]),
     )
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::*;
+
+    const GB: u64 = 1 << 30;
+
+    fn card(used_gb: u64) -> Figures {
+        Figures { budget: 16 * GB, system: 16 * GB, used: used_gb * GB }
+    }
+
+    /// Steps ten times a second for `secs`; the seconds at which the level changed.
+    fn run(g: &mut Guard, start: Instant, from: u64, secs: u64, f: Figures, free: u64, most: u32) -> Vec<f64> {
+        (from * 10..(from + secs) * 10)
+            .filter(|&t| g.step(start + Duration::from_millis(t * 100), f, free, most))
+            .map(|t| t as f64 / 10.0)
+            .collect()
+    }
+
+    #[test]
+    fn a_card_with_room_is_left_alone() {
+        let mut g = Guard::new();
+        assert!(run(&mut g, Instant::now(), 0, 600, card(14), 0, 2).is_empty());
+    }
+
+    #[test]
+    fn a_full_card_loses_levels_one_at_a_time_and_no_more_than_the_player_leaves() {
+        let mut g = Guard::new();
+        // Target 15 GB; 15.5 in use is over it and under the budget.
+        let f = Figures { used: 31 * GB / 2, ..card(0) };
+        assert_eq!(run(&mut g, Instant::now(), 0, 60, f, 0, 2), [1.0, 5.0]);
+        assert_eq!(g.level, 2);
+        let mut g = Guard::new();
+        assert!(run(&mut g, Instant::now(), 0, 60, f, 0, 0).is_empty());
+    }
+
+    #[test]
+    fn past_the_budget_it_acts_sooner() {
+        let mut g = Guard::new();
+        let at = run(&mut g, Instant::now(), 0, 2, card(17), 0, 2);
+        assert_eq!(at, [0.3]);
+    }
+
+    #[test]
+    fn free_space_in_the_heaps_is_not_demand() {
+        let mut g = Guard::new();
+        let f = Figures { used: 31 * GB / 2, ..card(0) };
+        assert!(run(&mut g, Instant::now(), 0, 60, f, GB, 2).is_empty());
+    }
+
+    #[test]
+    fn a_short_peak_changes_nothing() {
+        let (mut g, start) = (Guard::new(), Instant::now());
+        let f = Figures { used: 31 * GB / 2, ..card(0) };
+        for i in 0..20 {
+            let at = start + Duration::from_millis(i * 1000);
+            assert!(!g.step(at, f, 0, 2));
+            assert!(!g.step(at + Duration::from_millis(500), card(14), 0, 2));
+        }
+    }
+
+    #[test]
+    fn detail_returns_with_room_and_waits_longer_after_a_relapse() {
+        let (mut g, start) = (Guard::new(), Instant::now());
+        run(&mut g, start, 0, 4, card(17), 0, 2);
+        assert_eq!(g.level, 1);
+        // Under the target, without room for a level: it stays.
+        assert!(run(&mut g, start, 4, 100, card(14), 0, 2).is_empty());
+        assert_eq!(run(&mut g, start, 104, 30, card(12), 0, 2), [124.0]);
+        assert_eq!(g.level, 0);
+        run(&mut g, start, 134, 3, card(17), 0, 2);
+        assert_eq!((g.level, g.hold), (1, GUARD_HOLD * 2));
+    }
+
+    #[test]
+    fn the_player_lowering_the_detail_takes_the_guards_place() {
+        let (mut g, start) = (Guard::new(), Instant::now());
+        run(&mut g, start, 0, 10, card(17), 0, 2);
+        assert_eq!(g.level, 2);
+        assert!(g.step(start + Duration::from_secs(10), card(17), 0, 0));
+        assert_eq!(g.level, 0);
+    }
 }

@@ -17,7 +17,7 @@ KXR brings together the work of people who wrote the original runtime, improved 
 - **Marvisak and the VIctory contributors** — The original codebase behind larp.
 - **tyr0nsur and the Darner contributors** — Work on HDR10, controller support, input prompts and camera controls that carries through to this build.
 - **Mitto** — The design for remembering which graphics pipelines were used during play so they can be prioritized on subsequent runs.
-- **[LarpCity contributors](https://git.larpcity.xyz/larpcity/larp)** — Graphics resource bindings and pipeline handling that KXR draws on. LarpCity is also upstream of Sousa’s larp fork.
+- **[LarpCity contributors](https://git.larpcity.xyz/larpcity/larp)** — Graphics resource bindings and pipeline handling that KXR draws on. LarpCity is also upstream of Sousa’s larp fork. The fix for stepped outlines above trees on AMD cards is larp #3535, taken from [redline](https://github.com/xSavunBeyHD/redline) (`GPL-3.0`), which also found the shaders it has to leave out.
 - **larp-more-better** — The texture bias and anisotropic filtering options, and the optional hair shadow fix.
 
 ### Frame generation and related projects
@@ -29,7 +29,7 @@ KXR brings together the work of people who wrote the original runtime, improved 
 ### Benchmarking and research
 
 - **cuddlyblanket** — larp-frontier, shader research and the route benchmark used for performance comparisons.
-- **letilav0** — VISE, the VI Script Extender used for benchmark routes.
+- **letilav0** — VISE, the VI Script Extender used for benchmark routes and the F8 menu.
 
 ### GTA VI Modding · Fluxer
 

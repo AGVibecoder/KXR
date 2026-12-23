@@ -41,6 +41,9 @@ pub enum Target {
     /// The upscaled picture's sharpening (`larp_gpu::sharpen`): 0 off
     /// to 1.
     Sharpening,
+    /// Neural rendering of the finished picture (`larp_gpu::dlss::nr`): 0 off, else the
+    /// part of the picture's sides the model works at.
+    NeuralRendering,
     /// Live exposure brightness offset in EV (`larp_gpu::planes`): -2.0 to +2.0.
     Exposure,
     HudPlacement,
@@ -79,6 +82,7 @@ impl Target {
             Target::UpscalerScale => Some("performance"),
             Target::Sharpening => Some("off"),
             Target::Exposure => Some("0.0 EV"),
+            Target::NeuralRendering => Some("off"),
             Target::HudPlacement => Some("centered"),
             Target::HudScale => Some("100%"),
             Target::Reflex => Some("on"),
@@ -105,6 +109,7 @@ impl Target {
             | Target::HudPlacement
             | Target::HudScale
             | Target::Exposure
+            | Target::NeuralRendering
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
@@ -326,6 +331,16 @@ pub const SETTINGS: &[Setting] = &[
         ],
         when: When::Now,
         env: Some("LARP_SHARPENING"),
+    },
+    Setting {
+        key: "neural_rendering",
+        page: Page::Picture,
+        label: "Neural rendering",
+        about: "Rebuilds the finished picture with a neural network, before the interface is drawn. The value is the resolution the network works at: lower is faster. Needs FSR or DLSS upscaling and the files in bin\\nr-dropin. Loads for a few seconds the first time.",
+        target: Target::NeuralRendering,
+        choices: &[c("off", 0.0), c("50%", 0.5), c("67%", 2.0 / 3.0), c("75%", 0.75), c("100%", 1.0)],
+        when: When::Now,
+        env: Some("LARP_NEURAL_RENDERING"),
     },
     Setting {
         key: "hud_placement",

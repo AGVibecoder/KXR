@@ -18,6 +18,7 @@ $rows=@(
     @('sun_atlas','SUN_SHADOW_QUALITY','off','high'),
     @('base_quality_profile','CONSOLE_PRESET','default','ps5pro'),
     @('phone_exposure','PHONE_EXPOSURE_FIX','0','1'),
+    @('ds_speaker','DS_SPEAKER','1','0'),
     @('ds_touchpad','DS_TOUCHPAD','off','split')
 )
 function Assert-Controls($store, $column) {
@@ -25,6 +26,7 @@ function Assert-Controls($store, $column) {
         $map=$environmentFor.Invoke($null,@($store, $preload))
         foreach ($switch in Get-Content -LiteralPath "$PSScriptRoot\..\tests\handoff.env") {
             $key,$value = $switch -split '=',2
+            if ($key -eq 'LARP_LOG' -and !$preload) {$value='off'}
             if ($map[$key] -ne $value) {throw "Missing or incorrect switch $key"}
         }
         if (($map['LARP_PRELOAD'] -eq '1') -ne $preload) {throw 'Wrong preload mode'}

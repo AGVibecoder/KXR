@@ -309,6 +309,8 @@
         "setting.motion_blur_limit.label": "Motion blur limit",
         "setting.motion_blur_scale.about": "Strength of the motion blur, a factor on its length (the title's default is 1).",
         "setting.motion_blur_scale.label": "Motion blur scale",
+        "setting.neural_rendering.about": "Rebuilds the finished picture with a neural network, before the interface is drawn. The value is the resolution the network works at: lower is faster. Needs FSR or DLSS upscaling and the files in bin\\nr-dropin. Loads for a few seconds the first time.",
+        "setting.neural_rendering.label": "Neural rendering",
         "setting.nvapi_cvv.about": "Opt-in NVIDIA NVAPI CPU-visible VRAM for NVIDIA GPUs with Resizable BAR / expanded BAR1 (> 256 MiB) when D3D12 GPU_UPLOAD is unavailable (e.g. RTX 20 Turing or Windows 10 / pre-24H2 RTX 30/40/50). Off by default; takes effect on next start.",
         "setting.nvapi_cvv.label": "NVAPI CPU-Visible VRAM (CVV)",
         "setting.particle_quality.about": "Quality of particles.",
@@ -480,6 +482,7 @@
         "status.sharpen_off": "Off.",
         "status.sharpen_title_unsupported": "The title's own upscaler is not sharpened.",
         "status.taken_next_start": "Taken at the next start.",
+        "status.texture_drop_guard": "lowered automatically: video memory is full",
         "status.texture_drop_inactive": "not in effect: the title's band choice is not the layer's on this build",
         "status.upscaler_missing": "{0} not there: {1}.",
         "status.waits_frame_reset": "Waits for the title's frame reset."

@@ -5453,7 +5453,15 @@ impl State {
                     #[cfg(feature = "diagnostics")]
                     let recorded = self.record_before(list, false, || format!("mesh {x}"));
                     // SAFETY: an open list with everything set.
-                    unsafe { l6.DispatchMesh(x, 1, 1) };
+                    let run = || unsafe { l6.DispatchMesh(x, 1, 1) };
+                    #[cfg(feature = "census")]
+                    if crate::census::wanted() {
+                        crate::census::count(list, self.census([x, 1, 0, 0], "mesh", 0), run);
+                    } else {
+                        run();
+                    }
+                    #[cfg(not(feature = "census"))]
+                    run();
                     #[cfg(feature = "diagnostics")]
                     crate::passrec::after(list, recorded);
                     #[cfg(feature = "diagnostics")]
@@ -6866,10 +6874,18 @@ impl State {
                 viewports(list, &[viewport]);
             }
             // SAFETY: an open list with everything set.
-            unsafe {
+            let run = || unsafe {
                 list.list
                     .DrawInstanced(count, instances, from, first_instance)
             };
+            #[cfg(feature = "census")]
+            if crate::census::wanted() {
+                crate::census::count(list, self.census([count, instances, from, 0], "draw", 0), run);
+            } else {
+                run();
+            }
+            #[cfg(not(feature = "census"))]
+            run();
             if hud.is_some() { scissors(list, &self.scissors); }
             if frontend.is_some() {
                 viewports(list, &self.viewports);
@@ -7113,6 +7129,66 @@ impl State {
         true
     }
 
+    /// What `crate::census::follow` compares of an indirect draw.
+    #[cfg(feature = "census")]
+    fn census_setup(&self) -> [u64; 5] {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let of = |f: &dyn Fn(&mut DefaultHasher)| {
+            let mut h = DefaultHasher::new();
+            f(&mut h);
+            h.finish()
+        };
+        [
+            of(&|h| (self.pipeline, self.heaps).hash(h)),
+            of(&|h| {
+                for r in &self.graphics {
+                    match r {
+                        Root::None => 0u64.hash(h),
+                        Root::Table(t) => (1u64, t).hash(h),
+                        Root::View(a, s) => (2u64, a, s).hash(h),
+                        Root::Constants(_) => 3u64.hash(h),
+                    }
+                }
+            }),
+            of(&|h| {
+                for r in &self.graphics {
+                    if let Root::Constants(words) = r {
+                        words.hash(h);
+                    }
+                }
+            }),
+            of(&|h| (&self.target_handles, self.depth_handle).hash(h)),
+            of(&|h| {
+                format!(
+                    "{:?} {:?} {:?} {:?} {:?} {:?} {}",
+                    self.viewports, self.scissors, self.blend, self.stencil, self.depth_bounds, self.quad_mask, self.topology
+                )
+                .hash(h)
+            }),
+        ]
+    }
+
+    /// The draw `call` (vertices or indices, instances, first, base) for `crate::census`.
+    #[cfg(feature = "census")]
+    fn census(&self, call: [u32; 4], kind: &str, address: u64) -> crate::census::Draw {
+        use std::hash::{Hash, Hasher};
+        let size = |t: usize| {
+            crate::resource::host_made(t as This).map_or("?".to_owned(), |r| {
+                // SAFETY: a live resource.
+                let d = unsafe { r.GetDesc() };
+                format!("{}x{}x{} f{}", d.Width, d.Height, d.DepthOrArraySize, d.Format.0)
+            })
+        };
+        let colour: Vec<String> = self.targets.iter().map(|&t| size(t)).collect();
+        let depth = if self.depth == 0 { "none".to_owned() } else { size(self.depth) };
+        let view = self.viewports.first().map_or(String::new(), |v| format!("{}x{}", v.Width, v.Height));
+        let writes = if self.depth_state == D3D12_RESOURCE_STATE_DEPTH_WRITE.0 as u32 { "write" } else { "read" };
+        let pass = format!("{kind}: colour [{}] depth {depth} {writes} view {view}", colour.join(", "));
+        let mut h = std::hash::DefaultHasher::new();
+        (self.pipeline, call, self.vertex[0].address, address, &pass).hash(&mut h);
+        crate::census::Draw { pass, id: h.finish(), triangles: u64::from(call[0] / 3) * u64::from(call[1]) }
+    }
+
     pub(crate) fn draw_indexed(
         &mut self,
         list: &HostList,
@@ -7156,10 +7232,18 @@ impl State {
                 viewports(list, &[viewport]);
             }
             // SAFETY: an open list with everything set.
-            unsafe {
+            let run = || unsafe {
                 list.list
                     .DrawIndexedInstanced(indices, instances, first, base, first_instance)
             };
+            #[cfg(feature = "census")]
+            if crate::census::wanted() {
+                crate::census::count(list, self.census([indices, instances, first, base as u32], "indexed", self.index.address), run);
+            } else {
+                run();
+            }
+            #[cfg(not(feature = "census"))]
+            run();
             if hud.is_some() {
                 scissors(list, &self.scissors);
                 viewports(list, &self.viewports);
@@ -7198,6 +7282,8 @@ impl State {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let start = (*ON.get_or_init(|| std::env::var("KXR37_TIME_OPS").as_deref()==Ok("1"))).then(std::time::Instant::now);
         let stamp = || start.map_or(0, |t| t.elapsed().as_micros() as u64);
+        #[cfg(feature = "census")]
+        let census_at = std::time::Instant::now();
         // Skip before the argument clamp can mutate the indirect buffer.
         if crate::pipeline::is_skipped(self.pipeline as This) {
             #[cfg(feature = "diagnostics")]
@@ -7380,6 +7466,23 @@ impl State {
             format!("indirect kind {kind} max {max} stride {stride} at {arguments:#x}{}", if parts.is_some() { " in parts" } else { "" })
         });
         let execute_at = stamp();
+        #[cfg(feature = "census")]
+        let counting = kind != DISPATCH && crate::census::wanted();
+        #[cfg(feature = "census")]
+        if counting {
+            let what = if kind == MESH { "indirect mesh" } else if count.is_some() { "indirect counted" } else { "indirect" };
+            crate::census::follow(crate::census::Setup {
+                list: std::ptr::from_ref(list) as usize,
+                parts: self.census_setup(),
+                kind,
+                address: arguments,
+                stride,
+                max,
+                counted: count.is_some(),
+                us: census_at.elapsed().as_secs_f64() * 1e6,
+            });
+            crate::census::open(list, self.census([max, 1, kind, 0], what, arguments));
+        }
         // SAFETY: an open list with everything set; the scratch buffer and
         // host copies are kept alive by the list, and the signature is cached.
         unsafe {
@@ -7402,6 +7505,10 @@ impl State {
                 )
             }
         };
+        #[cfg(feature = "census")]
+        if counting {
+            crate::census::close(list);
+        }
         #[cfg(feature = "diagnostics")]
         crate::passrec::after(list, recorded);
         #[cfg(feature = "diagnostics")]

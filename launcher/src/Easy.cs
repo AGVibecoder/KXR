@@ -44,15 +44,15 @@ namespace KestrelLauncher
                 new Advanced("game", "Game", "game_dir", "console") { tools = true },
                 new Advanced("display", "Display", "resolution", "display_mode", "fps", "hdr", "hdr_paper_white", "hdr_peak"),
                 new Advanced("hud", "HUD", "hud_placement", "hud_scale"),
-                new Advanced("upscaling", "Upscaling & frames", "upscaler", "upscaler_mode", "sharpening", "frame_generator", "frame_generation", "mvfg_target", "mvfg_strength",
+                new Advanced("upscaling", "Upscaling & frames", "upscaler", "upscaler_mode", "sharpening", "neural_rendering", "frame_generator", "frame_generation", "mvfg_target", "mvfg_strength",
                     nvidia ? "" : "antilag2", amd ? "" : "reflex", amd ? "" : "nvapi_cvv"),
                 new Advanced("picture", "Picture", "phone_exposure", "texture_detail", "texture_streaming_quality", "max_tex_upgrades", "texture_bias", "aniso_16", "saturation", "exposure", "taa", "sharpen_intensity", "vignette", "depth_of_field"),
-                new Advanced("rt", "Shadows & lighting", "sun_atlas", "directional_shadow_quality", "hair_shadows", "light_rt", "rt_sun_shadows", "rt_local_shadows", "rt_lod_light_shadows", "rt_dynamic_shadows", "bvh_quality", "reflection_quality", "gi_quality", "volumetrics_quality", "volumetrics_lighting", "volumetrics_full_res"),
+                new Advanced("rt", "Shadows & lighting", "sun_atlas", "directional_shadow_quality", "hair_shadows", "light_rt", "rt_sun_shadows", "rt_local_shadows", "rt_lod_light_shadows", "rt_dynamic_shadows", "bvh_quality", "reflection_quality", "reflection_opaque", "reflection_glass", "reflection_water", "gi_quality", "volumetrics_quality", "volumetrics_lighting", "volumetrics_full_res"),
                 new Advanced("world", "World detail", "tree_mesh_range", "high_fps_detail", "lod_scale", "small_cull", "grass", "trees", "vehicle_bias", "vehicle_hd", "vehicle_tex", "particles"),
                 engine,
-                new Advanced("experimental", "Experimental", "buffer_reuse", "base_quality_profile", "graphics_quality_preset", "texture_quality", "desired_fps"),
+                new Advanced("experimental", "Experimental", "buffer_reuse", "draw_threads", "base_quality_profile", "graphics_quality_preset", "texture_quality", "desired_fps"),
                 new Advanced("shaders", "Shaders", "pipeline_mode", "preload_threads") { cache = true },
-                new Advanced("controls", "Controls", "ds_touchpad", "controls", "prompts", "first_person"),
+                new Advanced("controls", "Controls", "ds_speaker", "ds_touchpad", "controls", "prompts", "first_person"),
                 new Advanced("launcher", "Launcher & mods", "after_launch", "check_updates", "mods_enabled")
             };
         }
@@ -74,7 +74,7 @@ namespace KestrelLauncher
     {
         public static readonly string[][] Sections = {
             new[] { "Display", "resolution", "display_mode", "fps", "hdr", "hdr_paper_white", "hdr_peak" },
-            new[] { "Picture", "upscaler", "upscaler_mode", "sharpening", "frame_generator", "frame_generation", "mvfg_target", "mvfg_strength",
+            new[] { "Picture", "upscaler", "upscaler_mode", "sharpening", "neural_rendering", "frame_generator", "frame_generation", "mvfg_target", "mvfg_strength",
                     "saturation", "texture_detail", "texture_streaming_quality", "aniso_16" },
             new[] { "Lighting", "lighting_quality", "reflection_quality", "gi_quality", "reflection_opaque", "reflection_glass", "reflection_water", "volumetrics_quality", "volumetrics_lighting" },
             new[] { "Camera effects", "vignette", "depth_of_field", "motion_blur", "motion_blur_scale", "motion_blur_limit" },
@@ -104,11 +104,15 @@ namespace KestrelLauncher
     internal sealed partial class Store
     {
         public string MenuGpu = "";
+        // Neural rendering needs files KXR does not come with. Without them it is off and not offered.
+        public bool NeuralFiles { get { return File.Exists(Path.Combine(BinDir, "nr-dropin", "nvngx_dlssnr.dll")); } }
+        public bool Offered(string key) { return key != "neural_rendering" || NeuralFiles; }
         private static bool GameControl(string key)
         {
             switch (key) {
                 case "game_dir": case "console": case "after_launch": case "check_updates":
                 case "mods_enabled": case "pipeline_mode": case "preload_threads":
+                case "draw_threads":
                 case "buffer_reuse": // read once when the game starts
                     return false;
                 default:
@@ -136,8 +140,7 @@ namespace KestrelLauncher
             _s["gi_quality"] = GameDefault("gi_quality");
             EnsureGlobalIllumination();
             foreach (var k in MenuKeys(MenuGpu)) _s["ui_f10_" + k] = "1";
-            _s.Remove("ui_console_preset");
-            _s.Remove("ui_recommended_preset");
+            ClearPresetMarks();
             _s["ui_ingame_preset"] = "1";
             if (TrySave()) return;
             _s.Clear();
@@ -265,7 +268,7 @@ namespace KestrelLauncher
         private void AppendSections(StringBuilder menu, IEnumerable<string[]> sections, bool advanced)
         {
             foreach (var section in sections) {
-                var keys = section.Skip(1).Where(GameControl).ToArray();
+                var keys = section.Skip(1).Where(GameControl).Where(Offered).ToArray();
                 if (keys.Length == 0) continue;
                 menu.Append("section\t").AppendLine(Cell(section[0]));
                 foreach (string key in keys) {

@@ -33,6 +33,8 @@ mod touchpad;
 mod ps5_trigger;
 mod script;
 mod sdl;
+#[cfg(windows)]
+mod speaker;
 mod stats;
 
 /// Whether a PlayStation pad (DualSense, DualSense Edge, or DualShock 4) is connected over HID.
@@ -485,6 +487,11 @@ fn menu_input(pads: &[Option<PadState>; PADS], keys: &[KeyState]) -> bool {
     }
     let raw_vks: Vec<u8> = keys.iter().map(|k| k.virtual_key).collect();
     let anything = !keys.is_empty() || pad_pressed;
+    // The F8 menu first: while it is open the F10 menu gets nothing either.
+    #[cfg(windows)]
+    if menu::devmenu::input(held, raw_vks.contains(&0x77), anything) {
+        return true;
+    }
     menu::input_with_keys(held, anything, &raw_vks)
 }
 
