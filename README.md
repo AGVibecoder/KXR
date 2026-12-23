@@ -5,15 +5,15 @@
 
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
-## Download 1.8.1
+## Download 1.8.2
 
-[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.8.1/KXR-1.8.1-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.8.1/KXR-1.8.1-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.8.1)
+[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.8.2/KXR-1.8.2-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.8.2/KXR-1.8.2-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.8.2)
 
-**Already on 1.4 or later?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.8.1 in the same folder, then reopens.
+**Already on 1.4 or later?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.8.2 in the same folder, then reopens.
 
-**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.8.1-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
+**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.8.2-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
 
-KXR 1.8.1 keeps the 1.3 pipeline cache format, but translates shaders again after this update. Expect the first start to take longer. GPU or driver changes can still require new pipelines.
+KXR 1.8.2 keeps the 1.3 pipeline cache format, but translates shaders again after this update. Expect the first start to take longer. GPU or driver changes can still require new pipelines.
 
 Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
 
@@ -56,6 +56,12 @@ Turn it on under **Settings → Picture → Neural rendering**, or in game with 
 Only the RX 7900 XTX was measured, outside the game. The RX 7700 XT column is calculated from its lower computing power and **has not been tested**. KXR itself needs 12 GB of video memory, so we do not recommend this on 8 GB cards. On every other RX 7000 card, start at 50%. If FPS drops too far or video memory runs out, turn neural rendering off.
 
 That time is added to every real frame, so FPS drops. Smaller cards are slower, and we have not tested them. The module's code is under the MIT licence in **bin/nr-dropin**. That licence does not cover the model files.
+
+## New in 1.8.2
+
+- **It rains.** Rain never fell in earlier versions, neither from the F8 menu nor from the game's own weather. Drizzle, showers, rain and storms now all rain, each at its own strength.
+- **Weather changes with rain in it.** The game's own weather schedule moves from clear to clouds to rain and back by the hour, different for each time of year. The rain in it is now visible.
+- **Heat haze on or off.** Under **Settings > Easy > Camera effects** and in the F10 menu. It applies the next time you start the game. Every preset leaves it as the game has it.
 
 ## New in 1.8.1
 

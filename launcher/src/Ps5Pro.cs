@@ -39,7 +39,8 @@ namespace KestrelLauncher
             new[] { "vehicle_tex", "ultra" }, new[] { "weapon_max_texture_quality", "medium" },
             new[] { "decoration_resolution_shift", "0" }, new[] { "async_compute_enabled", "on" },
             // Camera effects as on the console.
-            new[] { "motion_blur", Opts.InGame }, new[] { "depth_of_field", Opts.InGame }, new[] { "vignette", Opts.InGame }
+            new[] { "motion_blur", Opts.InGame }, new[] { "depth_of_field", Opts.InGame }, new[] { "vignette", Opts.InGame },
+            new[] { "heat_haze", Opts.InGame }
         };
         // Built at first use: static fields of the other files of this class may not be set before.
         private static string[][] _ps5Pro;

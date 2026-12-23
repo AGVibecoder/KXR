@@ -170,7 +170,7 @@ namespace KestrelLauncher
 
         // Kestrel options that never reached this runtime. Old profiles and presets still list them.
         private static readonly HashSet<string> Retired = new HashSet<string> {
-            "title_taa", "vsync", "hud_edge", "hud_bottom", "contrast", "low_latency", "heat_haze",
+            "title_taa", "vsync", "hud_edge", "hud_bottom", "contrast", "low_latency",
             "weather_recovery", "neural", "neural_card", "neural_sync", "neural_style", "neural_strength",
             "neural_preset", "neural_follow", "chunks", "chunks_active", "chunks_release", "chunks_lead",
             "tex_links", "midlayer_budget", "vram_line", "shader_d2", "fixed_state_cache", "host_ia_cache",
@@ -487,7 +487,7 @@ namespace KestrelLauncher
             new[] { "neural_rendering", "off" },
             new[] { "frame_generator", "xess" }, new[] { "frame_generation", "2x" },
             new[] { "mvfg_target", "off" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", "1.00" },
-            new[] { "vignette", "off" }, new[] { "depth_of_field", "on" },
+            new[] { "vignette", "off" }, new[] { "depth_of_field", "on" }, new[] { "heat_haze", Opts.InGame },
             new[] { "texture_detail", Opts.InGame }, new[] { "texture_streaming_quality", "ultra" },
             new[] { "aniso_16", "1" }, new[] { "reflection_quality", "ultra" },
             new[] { "gi_quality", "high" }, new[] { "volumetrics_quality", Opts.InGame },
@@ -564,7 +564,7 @@ namespace KestrelLauncher
             new[] { "sharpening", "off" }, new[] { "frame_generator", Opts.Get("frame_generator").Default },
             new[] { "frame_generation", "off" },
             new[] { "mvfg_target", "off" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", "1.00" },
-            new[] { "vignette", Opts.InGame }, new[] { "depth_of_field", Opts.InGame },
+            new[] { "vignette", Opts.InGame }, new[] { "depth_of_field", Opts.InGame }, new[] { "heat_haze", Opts.InGame },
             new[] { "aniso_16", "0" }, new[] { "hair_shadows", "0" },
             new[] { "texture_bias", "raw" }, new[] { "texture_detail", Opts.InGame },
             new[] { "exposure", Opts.InGame }

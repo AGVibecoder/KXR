@@ -14,7 +14,7 @@ namespace KestrelLauncher
         public const string RuntimeHash = "4ADD9DE921E01350302F6E757DB444A63160030F023F5F34D3DCC3986815D970";
         public const string TitleExe = "game_scarlett_master.exe";
         public const string Repo = "AGVibecoder/KXR";
-        public const string Version = "v1.8.1";
+        public const string Version = "v1.8.2";
 
     }
     internal enum Kind { Choice, Toggle, Text, Folder }
@@ -199,6 +199,9 @@ namespace KestrelLauncher
                 G(), C("On", "on"), C("Off", "off"));
             Add("depth_of_field", "Depth of field", Kind.Choice, InGame,
                 "Blurs objects outside the camera focus distance. Off keeps more of the scene in focus. Changes apply on the next launch.",
+                G(), C("On", "on"), C("Off", "off"));
+            Add("heat_haze", "Heat haze", Kind.Choice, InGame,
+                "The shimmer of hot air. Off keeps the picture still. Changes apply on the next launch.",
                 G(), C("On", "on"), C("Off", "off"));
 
             // Ray tracing & volumetrics

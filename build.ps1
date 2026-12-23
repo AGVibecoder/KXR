@@ -99,8 +99,8 @@ if($StageOnly -or $CodeOnly){return}
 [void][IO.Directory]::CreateDirectory((Join-Path $root 'dist'))
 & $Compiler /Q "/DStageName=$StageName" 'installer/KXR.iss'
 if($LASTEXITCODE){throw 'Installer build failed'}
-& "$root/installer/portable.ps1" -Stage $stage -Output "$root/dist/KXR-1.8.1-Portable.zip"
-'KXR 1.8.1 built'
+& "$root/installer/portable.ps1" -Stage $stage -Output "$root/dist/KXR-1.8.2-Portable.zip"
+'KXR 1.8.2 built'
 } finally {
     $env:CARGO_TARGET_DIR=$originalTarget
     $env:CARGO_ENCODED_RUSTFLAGS=$originalFlags

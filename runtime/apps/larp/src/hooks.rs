@@ -2465,6 +2465,78 @@ pub fn rain_height_range(blake3_hex: &str, base: usize) {
     }
 }
 
+/// The title's choice of where the amount of falling rain comes from, in
+/// the update of its rain particles: with local rain on (a value every
+/// weather has at 1) it is sampled at the camera from a grid of 16 x 16 x 4
+/// cells its clouds' compute pass writes and the CPU reads back, else it is
+/// the weather's own amount. Here that grid holds no rain in any cell
+/// whatever the weather, so no rain fell, asked for or by itself.
+/// `je +1FFh` (to the weather's own amount) becomes `jmp +200h; nop`.
+const RAIN_AMOUNT: usize = 0x00E5_F8D9;
+const RAIN_AMOUNT_LOCAL: [u8; 6] = [0x0F, 0x84, 0xFF, 0x01, 0x00, 0x00];
+const RAIN_AMOUNT_WEATHER: [u8; 6] = [0xE9, 0x00, 0x02, 0x00, 0x00, 0x90];
+
+/// Has it rain as much as the weather says ([`RAIN_AMOUNT`]);
+/// `LARP_LOCAL_RAIN=1` leaves the title's local rain. Call before the title
+/// runs.
+pub fn rain_from_weather(blake3_hex: &str, base: usize) {
+    if blake3_hex != RETAIL_BUILD {
+        tracing::warn!("hook: none for this build (rain amount): no rain may fall");
+        return;
+    }
+    if std::env::var("LARP_LOCAL_RAIN").is_ok_and(|v| v.trim() == "1") {
+        tracing::info!("rain: the title's local rain is kept (LARP_LOCAL_RAIN=1)");
+        return;
+    }
+    // SAFETY: this exact image (its hash), mapped at `base`; the patch compares the bytes it
+    // replaces first, both branches go to the same address, and no title code runs yet.
+    match unsafe { larp_loader::patch(base + RAIN_AMOUNT, &RAIN_AMOUNT_LOCAL, &RAIN_AMOUNT_WEATHER) } {
+        Ok(()) => tracing::info!("hook: rain falls by the weather's own amount (LARP_LOCAL_RAIN=1 keeps the title's)"),
+        Err(e) => tracing::warn!("hook: rain amount at title+{RAIN_AMOUNT:#x} not patched: {e}; no rain may fall"),
+    }
+}
+
+#[cfg(test)]
+mod rain_amount_tests {
+    use super::{RAIN_AMOUNT_LOCAL, RAIN_AMOUNT_WEATHER};
+
+    /// The jump goes where the branch went.
+    #[test]
+    fn the_rain_amount_jump_keeps_the_branch_target() {
+        let rel = |b: &[u8]| i32::from_le_bytes(b.try_into().unwrap());
+        assert_eq!(RAIN_AMOUNT_LOCAL[..2], [0x0F, 0x84], "je rel32");
+        assert_eq!((RAIN_AMOUNT_WEATHER[0], RAIN_AMOUNT_WEATHER[5]), (0xE9, 0x90), "jmp rel32; nop");
+        assert_eq!(6 + rel(&RAIN_AMOUNT_LOCAL[2..]), 5 + rel(&RAIN_AMOUNT_WEATHER[1..5]));
+    }
+}
+
+/// The title's question whether any of its layers has heat haze now. Its
+/// two callers draw the haze and fill in the final picture's values; at no
+/// they take the way of a scene without haze.
+const HEAT_HAZE: usize = 0x00AA_1290;
+/// `push rsi; sub rsp, 20h`.
+const HEAT_HAZE_ENTRY: [u8; 5] = [0x56, 0x48, 0x83, 0xEC, 0x20];
+/// `xor eax, eax; ret; nop; nop`: no.
+const HEAT_HAZE_NONE: [u8; 5] = [0x31, 0xC0, 0xC3, 0x90, 0x90];
+
+/// `LARP_HEAT_HAZE=off`: no heat haze ([`HEAT_HAZE`]). Call before the
+/// title runs.
+pub fn heat_haze(blake3_hex: &str, base: usize) {
+    if !std::env::var("LARP_HEAT_HAZE").is_ok_and(|v| v.trim().eq_ignore_ascii_case("off")) {
+        return;
+    }
+    if blake3_hex != RETAIL_BUILD {
+        tracing::warn!("hook: none for this build (heat haze): it stays on");
+        return;
+    }
+    // SAFETY: this exact image (its hash), mapped at `base`; the patch compares the bytes it
+    // replaces first, returns before the function touches the stack, and no title code runs yet.
+    match unsafe { larp_loader::patch(base + HEAT_HAZE, &HEAT_HAZE_ENTRY, &HEAT_HAZE_NONE) } {
+        Ok(()) => tracing::info!("hook: heat haze off (LARP_HEAT_HAZE=off)"),
+        Err(e) => tracing::warn!("hook: heat haze at title+{HEAT_HAZE:#x} not patched: {e}; it stays on"),
+    }
+}
+
 /// Detours the title's settings apply and its settings manager's update
 /// in the image at `base`, if it is a build we have them for: the layer's
 /// settings (the settings file and the menu, `larp_hle::settings`,

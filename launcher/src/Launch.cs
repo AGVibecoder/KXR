@@ -118,11 +118,13 @@ namespace KestrelLauncher
             env.Remove("LARP_MVFG_TARGET_FPS");
             env.Remove("LARP_MVFG_AUTO_STRENGTH");
             env.Remove("LARP_SATURATION");
-            // Both effects are selected before rendering, including during preparation.
+            // These effects are selected before rendering, including during preparation.
             env.Remove("LARP_VIGNETTE");
             env.Remove("LARP_DOF");
+            env.Remove("LARP_HEAT_HAZE");
             if (st.Get("vignette") != Opts.InGame) env["LARP_VIGNETTE"] = st.Get("vignette");
             if (st.Get("depth_of_field") != Opts.InGame) env["LARP_DOF"] = st.Get("depth_of_field");
+            if (st.Get("heat_haze") != Opts.InGame) env["LARP_HEAT_HAZE"] = st.Get("heat_haze");
             bool optiFsr = !preloadOnly && st.Get("upscaler") == "optiscaler" && st.Get("frame_generation") == "2x";
             if (optiFsr) {
                 env.Remove("LARP_NO_FRAME_GEN");

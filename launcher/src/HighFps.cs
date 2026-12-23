@@ -44,6 +44,7 @@ namespace KestrelLauncher
             new[] { "saturation", "1.00" },
             new[] { "vignette", Opts.InGame },
             new[] { "depth_of_field", Opts.InGame },
+            new[] { "heat_haze", Opts.InGame },
             new[] { "allow_rt", "1" },
             new[] { "light_rt", "1" },
             new[] { "rt_sun_shadows", "low" },
