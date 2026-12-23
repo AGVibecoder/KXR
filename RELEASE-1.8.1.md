@@ -1,6 +1,6 @@
-KXR 1.8.1 makes reflections sharper in the **Recommended** preset, fixes the F8 menu and adds save backups. If you come from 1.7.1, this is your next update.
+KXR 1.8.1 makes reflections sharper in the **Recommended** preset, fixes the F8 menu and adds save backups. **KXR 1.8 was not released on its own. Everything from 1.8 is in 1.8.1**, so from 1.7.1 you need only this update.
 
-## Reflections in Recommended
+## New in 1.8.1: reflections in Recommended
 
 | Setting | Before | Now |
 |---|---|---|
@@ -13,17 +13,14 @@ KXR 1.8.1 makes reflections sharper in the **Recommended** preset, fixes the F8 
 - Full reflections need ray tracing, so the preset now turns ray tracing on.
 - PS5 Pro style, High FPS and Console Default did not change.
 
-## Fixed
+## What 1.8 contains
 
-- **The F8 menu opened only once per game** in 1.7 and 1.7.1. It now opens and closes every time, with F8 or Escape. It also has the look of the F10 menu.
-
-## New
-
+- **F8 menu fixed.** In 1.7 and 1.7.1 it opened only once per game. It now opens and closes every time, with F8 or Escape.
+- **New look for the F8 menu.** It matches the F10 and F11 menus.
 - **Save backups on the Mods page.** Copy your saves before you try a mod, and put a copy back later. KXR first backs up the saves you have at that moment. It never deletes a backup.
-- **Mods go where they work.** Drop a mod on the Mods page or put it in **bin/mods**. KXR moves mods made for VISE to VISE's own folder. You can turn them on and off and remove them on the Mods page.
-- **VISE mods work with every upscaler**, OptiScaler too, and start with the game.
+- **A mods folder that is ready to use.** Put mods in **bin/mods** or drop them on the Mods page. You can turn them on and off and remove them there.
+- **VISE mods go where they work.** KXR moves mods made for VISE to VISE's own folder. They start with the game and work with every upscaler, OptiScaler too.
 - **VISE 0.9.8**, with its Luau scripts, is included.
-
 Only add mods from people you trust. A mod can do anything a program on your PC can do.
 
 ## Updating
