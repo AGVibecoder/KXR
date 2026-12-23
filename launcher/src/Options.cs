@@ -14,7 +14,7 @@ namespace KestrelLauncher
         public const string RuntimeHash = "4ADD9DE921E01350302F6E757DB444A63160030F023F5F34D3DCC3986815D970";
         public const string TitleExe = "game_scarlett_master.exe";
         public const string Repo = "AGVibecoder/KXR";
-        public const string Version = "v1.7";
+        public const string Version = "v1.7.1";
 
     }
     internal enum Kind { Choice, Toggle, Text, Folder }
@@ -131,7 +131,7 @@ namespace KestrelLauncher
             Add("sharpening", "Sharpening", Kind.Choice, InGame, "How much the upscaled picture is sharpened.",
                 G(), C("Off", "off"), C("0.1"), C("0.2"), C("0.3"), C("0.4"), C("0.5"), C("0.6"), C("0.7"), C("0.8"), C("0.9"), C("1"));
             Add("neural_rendering", "Neural rendering", Kind.Choice, "off",
-                "Rebuilds the finished picture with a neural network, before the interface is drawn. The percentage is the resolution the network works at. Lower is faster. On an RX 7900 XTX at 3440x1440 the network alone takes about 16 ms per frame at 100% and 9 ms at 75%. Needs an FSR or DLSS upscaler, an RDNA 3 card and the files in bin\\nr-dropin. The first seconds show the normal picture while it loads.",
+                "Rebuilds the finished picture with a neural network, before the interface is drawn. The percentage is the resolution the network works at. Lower is faster. On an RX 7900 XTX at 3440x1440 the network alone takes about 16 ms per frame at 100% and 9 ms at 75%. Experimental, for Radeon RX 7000 cards only and tested on an RX 7900 XTX. On other cards it stays off. Needs an FSR upscaler. The first seconds show the normal picture while it loads.",
                 C("Off", "off"), C("50%"), C("67%"), C("75%"), C("100%"));
             Add("frame_generation", "Frame generation", Kind.Choice, InGame,
                 "We recommend Off for the most responsive controls. Choose 2× or higher for smoother motion with a compatible upscaler.",

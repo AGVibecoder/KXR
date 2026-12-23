@@ -49,7 +49,7 @@ From a checkout with restored components and no existing stage directory, run th
 ./build.ps1 -Compiler 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 ~~~
 
-The outputs are dist/KXR-1.7-Setup.exe and dist/KXR-1.7-Portable.zip. The build hashes the runtime, groups identical binaries by digest, and embeds a fixed map of their required paths in the launcher. Inno Setup installs all paths. The portable ZIP needs one copy of each binary. Opening the portable launcher checks and copies missing duplicates locally. Keep KXR-Portable.txt in place.
+The outputs are dist/KXR-1.7.1-Setup.exe and dist/KXR-1.7.1-Portable.zip. The build hashes the runtime, groups identical binaries by digest, and embeds a fixed map of their required paths in the launcher. Inno Setup installs all paths. The portable ZIP needs one copy of each binary. Opening the portable launcher checks and copies missing duplicates locally. Keep KXR-Portable.txt in place.
 
 To test a fresh install or extracted ZIP, run the following against a clean copy before opening it. This verifies all files and prepares the portable duplicates.
 

@@ -5,15 +5,15 @@
 
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
-## Download 1.7
+## Download 1.7.1
 
-[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.7/KXR-1.7-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.7/KXR-1.7-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.7)
+[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.7.1/KXR-1.7.1-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.7.1/KXR-1.7.1-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.7.1)
 
-**Already on 1.4 or later?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.7 in the same folder, then reopens.
+**Already on 1.4 or later?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.7.1 in the same folder, then reopens.
 
-**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.7-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
+**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.7.1-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
 
-KXR 1.7 keeps the 1.3 pipeline cache format, but translates shaders again after this update. Expect the first start to take longer. GPU or driver changes can still require new pipelines.
+KXR 1.7.1 keeps the 1.3 pipeline cache format, but translates shaders again after this update. Expect the first start to take longer. GPU or driver changes can still require new pipelines.
 
 Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
 
@@ -31,6 +31,31 @@ You also need 64-bit Windows 10 version 2004 or later, .NET Framework 4.8 and a 
 **The minimum is an estimate we have not tested.** We have only run KXR on one PC, with a Ryzen 9 5900X (no 3D V-Cache), a 24 GB Radeon RX 7900 XTX and 32 GB of memory, and KXR is tuned on that processor. At 2560 × 1440 FSR Native with Ultra texture streaming, KXR 1.5 used up to 16 GB of video memory and 12 to 17 GB of system memory.
 
 Near the minimum, close other programs and start with the **High FPS** preset or a lower resolution.
+
+## Neural rendering in 1.7.1 (experimental)
+
+KXR can rebuild the finished picture with a neural network before the interface is drawn. Everything it needs is in the package. It is **off by default** and runs on **Radeon RX 7000 cards only**. On other cards it stays off.
+
+Turn it on under **Settings → Picture → Neural rendering**, or in game with F10. It needs FSR upscaling. The percentage is the resolution the network works at, so lower is faster. These are the times for the whole step on an RX 7900 XTX, measured outside the game:
+
+| Output | 100% | 75% | 50% |
+|---|---:|---:|---:|
+| 1920 × 1080 | 7.4 ms | 4.6 ms | 2.9 ms |
+| 3440 × 1440 | 16.9 ms | 10.3 ms | 5.1 ms |
+
+### Minimum and recommended settings for neural rendering
+
+| | Minimum (estimate) | Recommended | Best quality |
+|---|---|---|---|
+| Graphics card | RX 7700 XT, 12 GB | RX 7900 XTX, 24 GB | RX 7900 XTX, 24 GB |
+| Output | 1920 x 1080 | 3440 x 1440 or lower | 1920 x 1080 |
+| Neural rendering | 50% | 50% | 100% |
+| Upscaler | FSR | FSR | FSR |
+| Time added to each real frame | about 5 ms | about 5 ms | about 7 ms |
+
+Only the RX 7900 XTX was measured, outside the game. The RX 7700 XT column is calculated from its lower computing power and **has not been tested**. KXR itself needs 12 GB of video memory, so we do not recommend this on 8 GB cards. On every other RX 7000 card, start at 50%. If FPS drops too far or video memory runs out, turn neural rendering off.
+
+That time is added to every real frame, so FPS drops. Smaller cards are slower, and we have not tested them. The module's code is under the MIT licence in **bin/nr-dropin**. That licence does not cover the model files.
 
 ## New in 1.7
 

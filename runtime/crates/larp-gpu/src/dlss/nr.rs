@@ -681,8 +681,18 @@ fn release() {
     tracing::info!("neural rendering: off, its memory is released");
 }
 
+/// `LARP_NEURAL_ANY_CARD=1`: for testers with another card.
+fn supported(rdna3: bool) -> bool {
+    static ANY: OnceLock<bool> = OnceLock::new();
+    rdna3 || *ANY.get_or_init(|| std::env::var("LARP_NEURAL_ANY_CARD").is_ok_and(|v| v.trim() == "1"))
+}
+
 /// The picture to show in place of `shown`; none: `shown` itself.
 pub(crate) fn present(host: &Host, shown: &HostTexture, size: [u32; 2], format: DXGI_FORMAT) -> Option<Arc<HostTexture>> {
+    // The library's fast way is made for these cards and has run on no other in the game.
+    if asked() != 0.0 && !supported(larp_shader::emit::host_rdna3()) {
+        give_up("this graphics card is not supported yet, only Radeon RX 7000".to_owned());
+    }
     if !on() || !super::on() {
         if asked() != 0.0 {
             waiting(2);
@@ -897,6 +907,12 @@ mod tests {
         assert_eq!(work_size([3440, 1440], 0.75), [2580, 1080]);
         assert_eq!(work_size([1921, 1081], 1.0), [1921, 1081]);
         assert_eq!(work_size([100, 100], 0.25), [64, 64]);
+    }
+
+    #[test]
+    fn only_rx_7000_cards_are_supported() {
+        assert!(supported(true));
+        assert!(!supported(false));
     }
 
     #[test]

@@ -762,6 +762,11 @@ pub fn set_host_rdna3(on: bool) {
     HOST_RDNA3.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Whether the host GPU is an RX 7000 card, as [`set_host_rdna3`] was told.
+pub fn host_rdna3() -> bool {
+    HOST_RDNA3.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Whether the PCI device id of an AMD adapter is a discrete RDNA 3 card (Navi 31 to 33).
 pub fn rdna3_device(device: u32) -> bool {
     matches!(device, 0x7440..=0x749F)

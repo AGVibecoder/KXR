@@ -26,6 +26,11 @@ KXR brings together the work of people who wrote the original runtime, improved 
 - **[Thanos Larp · LovelyCrybaby and TheDoc](https://git.gtahub.st/github/LovelyCrybaby--thanos-larp)** — Sousa adapted the XeSS implementation from Thanos Larp v5.5.1. LovelyCrybaby hosted the original project and TheDoc contributed development and testing.
 - **[Thanos Doomsday · Thanontos, TheDoc and Corn](https://git.gtahub.st/TheDoc/ThanosV6.0.0.-Doomsday/releases)** — Thanontos and TheDoc built the Doomsday launcher. TheDoc and Corn contributed code, testing, presets and release updates.
 
+### Neural rendering
+
+- **nr-dropin contributors** — The neural rendering module and its model. The RX 7000 version was made for KXR.
+- **maan** — open-dlss (`MIT`), which parts of the module build on.
+
 ### Benchmarking and research
 
 - **cuddlyblanket** — larp-frontier, shader research and the route benchmark used for performance comparisons.
