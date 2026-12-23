@@ -381,7 +381,7 @@ namespace KestrelLauncher
         {
             var selected=PresetName();
             panel.Children.Add(Label("Built-in presets    /    "+selected));
-            foreach(string item in new[]{"Recommended|presetRecommended|Native FSR 4.1, Ultra reflections, fixed XeSS 2×",
+            foreach(string item in new[]{"Recommended|presetRecommended|Native FSR 4.1, Ultra reflections at full resolution, fixed XeSS 2×",
               "High FPS|presetHighFps|FSR 4.1 Quality, lighter world detail, fixed XeSS 2×",
               "PS5 Pro style|presetPs5Pro|Higher lighting, shadows and reflections, FSR 4.1 Quality, fixed XeSS 2×. For 16 GB cards",
               "Console Default|presetConsole|Console graphics with high global illumination",
@@ -502,8 +502,18 @@ namespace KestrelLauncher
                 var file=Read(item,"file");
                 var toggle=new CheckBox { IsChecked=Read(item,"on")=="True",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,10,0) };
                 toggle.Click+=(s,e)=>Cmd("modToggle","file",file,"on",toggle.IsChecked==true?"true":"false");
-                panel.Children.Add(Box(Line(Stack(Text(file,16,ink,true),Text(Read(item,"desc")+"   "+Read(item,"version"),12,muted)),
+                panel.Children.Add(Box(Line(Stack(Text(file=="kxr-coop.asi"?"KXR co-op":file,16,ink,true),Text(file=="kxr-coop.asi"?"Press F7 in the game to host, join with a code, or practice with a pretend player.":Read(item,"desc")+"   "+Read(item,"version"),12,muted)),
                     Row(toggle,Btn("Remove",()=>{if(Confirm("Remove "+file+"?"))Cmd("modRemove","file",file);})))));
+            }
+            panel.Children.Add(Label("Save backups"));
+            var backup=Btn("Back up my saves",()=>Cmd("saveBackup"),true);
+            backup.IsEnabled=!form.Running;
+            panel.Children.Add(Box(Line(Text("Copy your saves before you try a mod. Backups stay until you delete them in the save-backups folder.",14,muted),backup)));
+            foreach(var name in SaveBackups.List(st.AppDir).Take(5)) {
+                var copy=name;
+                var restore=Btn("Restore",()=>{if(Confirm("Restore the saves from "+SaveBackups.Show(copy)+"? KXR backs up your current saves first."))Cmd("saveRestore","name",copy);});
+                restore.IsEnabled=!form.Running;
+                panel.Children.Add(Box(Line(Text(SaveBackups.Show(copy),15),restore)));
             }
             if(Mods.Elsewhere(st).Any())panel.Children.Add(Text("Other mod files were found outside the managed mods folder.",13,hot));
         }

@@ -252,7 +252,7 @@ pub fn show_painted(painter: Painter) {
 }
 
 /// A snapshot made on menu input, with no polling on the render thread.
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SettingsCard {
     pub advanced: bool,
     pub details: Vec<String>,
@@ -264,6 +264,29 @@ pub struct SettingsCard {
     pub editing: bool,
     pub status: String,
     pub warning: bool,
+    /// Another menu than F10's and F11's.
+    pub other: Option<OtherMenu>,
+}
+
+/// What a menu of its own key has on the card in place of the settings' words.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OtherMenu {
+    pub heading: &'static str,
+    pub key: &'static str,
+    /// The line of keys at the foot.
+    pub keys: &'static str,
+    /// Under the rows, not to be chosen: name, value, and whether it is a warning.
+    pub facts: Vec<(String, String, bool)>,
+    /// The status is good news.
+    pub good: bool,
+}
+
+/// The card on an output of that size over grey, for looking at it without a title: width, height, RGB.
+#[doc(hidden)]
+pub fn preview_card(card: SettingsCard, output: (u32, u32)) -> Option<(u32, u32, Vec<[u8; 3]>)> {
+    let (w, h, px) = painted::settings_card(card)(output.0, output.1)?;
+    let over = |c: u8, a: u8| ((u32::from(c) * u32::from(a) + 80 * (255 - u32::from(a))) / 255) as u8;
+    Some((w, h, px.into_iter().map(|[r, g, b, a]| [over(r, a), over(g, a), over(b, a)]).collect()))
 }
 
 pub fn show_settings_card(card: SettingsCard) {

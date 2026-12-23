@@ -181,6 +181,7 @@ namespace KestrelLauncher
             option("hair_shadows", "HAIR_TILE_SHADOWS");
             if (st.Get("controls") != "auto") option("controls", "CONTROLS");
             option("prompts", "PROMPTS");
+            Mods.Sort(st);
             if (st.Get("mods_enabled") != "1") env["LARP_NO_MODS"] = "1";
             if (st.Get("sharpening") != Opts.InGame) env["LARP_SHARPENING"] = st.Get("sharpening");
             env["LARP_NEURAL_RENDERING"] = preloadOnly || !st.NeuralFiles ? "off" : st.Get("neural_rendering");

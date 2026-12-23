@@ -13,6 +13,7 @@ namespace KestrelLauncher
             new[] { "frame_generator", "xess" }, new[] { "frame_generation", "2x" },
             new[] { "allow_rt", "1" }, new[] { "base_quality_profile", "default" },
             // Ray tracing and reflections.
+            new[] { "reflection_opaque", "auto" }, new[] { "reflection_glass", "auto" }, new[] { "reflection_water", "auto" },
             new[] { "gi_quality", "high" }, new[] { "reflection_quality", "high" }, new[] { "mirror_quality", "high" },
             new[] { "bvh_quality", "ultra" }, new[] { "rt_sun_shadows", "low" }, new[] { "rt_local_shadows", "low" },
             new[] { "rt_lod_light_shadows", "on" }, new[] { "rt_dynamic_shadows", "on" },

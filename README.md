@@ -5,15 +5,15 @@
 
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
-## Download 1.7.1
+## Download 1.8.1
 
-[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.7.1/KXR-1.7.1-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.7.1/KXR-1.7.1-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.7.1)
+[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.8.1/KXR-1.8.1-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.8.1/KXR-1.8.1-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.8.1)
 
-**Already on 1.4 or later?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.7.1 in the same folder, then reopens.
+**Already on 1.4 or later?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.8.1 in the same folder, then reopens.
 
-**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.7.1-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
+**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.8.1-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
 
-KXR 1.7.1 keeps the 1.3 pipeline cache format, but translates shaders again after this update. Expect the first start to take longer. GPU or driver changes can still require new pipelines.
+KXR 1.8.1 keeps the 1.3 pipeline cache format, but translates shaders again after this update. Expect the first start to take longer. GPU or driver changes can still require new pipelines.
 
 Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
 
@@ -56,6 +56,13 @@ Turn it on under **Settings → Picture → Neural rendering**, or in game with 
 Only the RX 7900 XTX was measured, outside the game. The RX 7700 XT column is calculated from its lower computing power and **has not been tested**. KXR itself needs 12 GB of video memory, so we do not recommend this on 8 GB cards. On every other RX 7000 card, start at 50%. If FPS drops too far or video memory runs out, turn neural rendering off.
 
 That time is added to every real frame, so FPS drops. Smaller cards are slower, and we have not tested them. The module's code is under the MIT licence in **bin/nr-dropin**. That licence does not cover the model files.
+
+## New in 1.8.1
+
+- **Sharper reflections in Recommended.** Car paint, puddles and glass now use full resolution, water stays at half. Select **Apply** again to get the new values. This costs FPS and needs ray tracing, which the preset turns on. PS5 Pro style keeps Auto.
+- **The F8 menu opens every time.** In 1.7 and 1.7.1 it worked only once per game. It also has the look of the F10 menu now.
+- **Save backups.** On the **Mods** page you can copy your saves and put a copy back. KXR keeps what you had before a restore.
+- **Mods go where they work.** Drop a file on the Mods page or in **bin/mods**. Mods made for VISE are moved to VISE's own folder, and work with every upscaler. VISE is updated to 0.9.8.
 
 ## New in 1.7
 
@@ -150,7 +157,7 @@ This is a target. Real FPS can exceed it. At 2×, dropping below 36 real FPS put
 
 | Preset | Picture | Frame generation |
 |---|---|---|
-| Recommended | FSR Native, Ultra reflections, depth of field on, vignetting off and motion blur off | Fixed XeSS 2× |
+| Recommended | FSR Native, Ultra reflections with car paint and glass at full resolution, depth of field on, vignetting off and motion blur off | Fixed XeSS 2× |
 | High FPS | FSR 4.1 Quality and lighter world detail | Fixed XeSS 2× |
 | PS5 Pro style | FSR 4.1 Quality with higher lighting, shadows and reflections. A community estimate, not Sony's settings | Fixed XeSS 2× |
 | Console Default | Game defaults with High global illumination | Off |

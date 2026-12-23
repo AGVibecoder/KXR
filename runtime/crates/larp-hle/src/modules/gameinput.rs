@@ -487,6 +487,11 @@ fn menu_input(pads: &[Option<PadState>; PADS], keys: &[KeyState]) -> bool {
     }
     let raw_vks: Vec<u8> = keys.iter().map(|k| k.virtual_key).collect();
     let anything = !keys.is_empty() || pad_pressed;
+    // The co-op mod's F7 menu, when that mod is there.
+    #[cfg(windows)]
+    if menu::coop::input(held, raw_vks.contains(&0x76), anything) {
+        return true;
+    }
     // The F8 menu first: while it is open the F10 menu gets nothing either.
     #[cfg(windows)]
     if menu::devmenu::input(held, raw_vks.contains(&0x77), anything) {

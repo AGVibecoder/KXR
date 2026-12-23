@@ -1,0 +1,8 @@
+Put mods here: .asi and .dll files, with the folders that belong to them.
+You can also use Add mods on the Mods page in KXR. Restart the game after a change.
+
+Only add mods from people you trust. A mod can do anything a program on your PC can do.
+Back up your saves first: Mods page, Back up my saves.
+
+Some mods come with their own installer. If it asks for the mods folder, choose this one.
+Mods made for VISE go in the folder vise\plugins, next to this one.

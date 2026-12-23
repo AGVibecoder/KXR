@@ -143,6 +143,65 @@ unsafe extern "C" fn tick(_user: *mut c_void, dt: f64) {
     let game = game.get_or_insert_with(Game::default);
     let status = game.tick(&mut Host, dt, || lock(&COMMANDS).pop_front());
     *lock(&STATUS) = Some(status);
+    coop(dt);
+}
+
+/// The protocol of KXR co-op that is known here (its `HOOK.md`).
+const COOP_PROTOCOL: u32 = 2;
+
+type CoopCall = unsafe extern "C" fn(u64, *const u64, u32, *mut u64) -> i32;
+type CoopTick = unsafe extern "C" fn(CoopCall, f64);
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetModuleHandleA(name: *const u8) -> *mut c_void;
+    fn GetProcAddress(module: *mut c_void, name: *const u8) -> *mut c_void;
+}
+
+/// Gives KXR co-op, if it is there (`bin\mods\kxr-coop.asi`), its turn on the script thread.
+fn coop(dt: f64) {
+    static TICK: std::sync::OnceLock<Option<CoopTick>> = std::sync::OnceLock::new();
+    let found = *TICK.get_or_init(|| {
+        // SAFETY: names that end in a zero; the exports have these signatures at this protocol, asked first. Mods
+        // are loaded before the title starts and stay.
+        unsafe {
+            let module = GetModuleHandleA(c"kxr-coop.asi".as_ptr().cast());
+            if module.is_null() {
+                return None;
+            }
+            let protocol = GetProcAddress(module, c"kxr_coop_protocol".as_ptr().cast());
+            let tick = GetProcAddress(module, c"kxr_coop_tick".as_ptr().cast());
+            if protocol.is_null() || tick.is_null() {
+                return None;
+            }
+            let protocol: unsafe extern "C" fn() -> u32 = std::mem::transmute(protocol);
+            (protocol() == COOP_PROTOCOL).then(|| std::mem::transmute::<*mut c_void, CoopTick>(tick))
+        }
+    });
+    if let Some(tick) = found {
+        // SAFETY: this is the script thread.
+        unsafe { tick(coop_call, dt) };
+    }
+}
+
+unsafe extern "C" fn coop_call(hash: u64, args: *const u64, count: u32, returns: *mut u64) -> i32 {
+    if count as usize > MAX_ARGS || returns.is_null() || (args.is_null() && count != 0) {
+        return 1;
+    }
+    let mut own = [0; MAX_ARGS];
+    // SAFETY: the mod gives `count` arguments and room for the values back.
+    unsafe {
+        if count != 0 {
+            std::ptr::copy_nonoverlapping(args, own.as_mut_ptr(), count as usize);
+        }
+        match game::Natives::call(&mut Host, hash, &own[..count as usize]) {
+            Some(back) => {
+                std::ptr::copy_nonoverlapping(back.as_ptr(), returns, MAX_RETURNS);
+                0
+            }
+            None => 1,
+        }
+    }
 }
 
 /// The version of the commands and of [`Status`].

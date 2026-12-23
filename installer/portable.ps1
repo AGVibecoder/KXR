@@ -7,7 +7,7 @@ $files=@($items|Where-Object {!$_.PSIsContainer})
 $paths=@($files|ForEach-Object {[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/')})
 $allowed=@('KXR.exe','LICENSE.txt','bin/kxr37-n7.exe','bin/OptiScalerRuntime/kxr37-n7.exe','bin/vise/plugins/kxr-devmenu.asi','bin/OptiScalerRuntime/vise/plugins/kxr-devmenu.asi')
 $allowed+=Get-Content "$PSScriptRoot/../components.sha256"|ForEach-Object {($_ -split '  ',2)[1].Replace('\','/')}
-$allowed+=@('CREDITS.md','README.txt','runtime.env','bin/OptiScalerRuntime/OptiScaler.ini','bin/OptiScalerRuntime/vise/vise.ini','bin/vise/vise.ini')
+$allowed+=@('CREDITS.md','README.txt','runtime.env','bin/mods/PUT MODS HERE.txt','bin/OptiScalerRuntime/OptiScaler.ini','bin/OptiScalerRuntime/vise/vise.ini','bin/vise/vise.ini')
 foreach($file in $allowed){if($file -notin $paths){throw "Missing package file $file"}}
 foreach($entry in $paths){
     if($entry -notin $allowed -and $entry -notmatch '^bin/shader-replace/[a-zA-Z0-9_./-]+\.(dxil|interface|views)$'){throw "Unexpected file $entry"}

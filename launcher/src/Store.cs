@@ -478,7 +478,8 @@ namespace KestrelLauncher
         // so switching from another preset does not leave its overrides behind.
         internal static readonly string[] ReflectionLayers = { "reflection_opaque", "reflection_glass", "reflection_water" };
         private static readonly string[][] RecommendedPicture = new[] {
-            new[] { "reflection_opaque", "auto" }, new[] { "reflection_glass", "auto" }, new[] { "reflection_water", "auto" },
+            // Full reflections need ray tracing.
+            new[] { "allow_rt", "1" }, new[] { "reflection_opaque", "full" }, new[] { "reflection_glass", "full" }, new[] { "reflection_water", "half" },
             new[] { "display_mode", "borderless" }, new[] { "fps", "off" },
             new[] { "hdr", "0" }, new[] { "hdr_paper_white", "150" },
             new[] { "hdr_peak", "auto" }, new[] { "upscaler", "fsr41" },

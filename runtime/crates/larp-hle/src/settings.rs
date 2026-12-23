@@ -19,6 +19,8 @@
 //! (`larp_game::settings::When::Reset`).
 
 #[cfg(windows)]
+pub mod coop;
+#[cfg(windows)]
 pub mod devmenu;
 mod extra;
 mod file;

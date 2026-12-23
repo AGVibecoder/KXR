@@ -53,7 +53,7 @@ foreach($name in 'High FPS','Recommended','High FPS'){
 }
 
 # Test the game launch environment without starting the runtime.
-$s.ApplyRecommended()
+$s.ApplyConsole()
 $s.Set('allow_rt','1')
 foreach($key in 'reflection_opaque','reflection_glass','reflection_water'){
     if($s.Get($key) -ne 'auto'){throw "Unexpected reflection default for $key"}
@@ -130,13 +130,14 @@ if($s.Get('neural_rendering') -ne 'off' -or $s.Get('ui_f10_neural_rendering') -e
 # Recommended lighting, texture detail and depth of field, also after another preset, in the launcher and in the game's file.
 $s.ApplyHighFps(); $s.UpdateGameSettingsIni([string[][]]@(,[string[]]@('texture_detail','2 levels down'))); $s.ApplyRecommended(); $s=Read-TestProfile
 $default=$asm.GetType('KestrelLauncher.Opts').GetField('InGame',[Reflection.BindingFlags]'Static,Public,NonPublic').GetValue($null)
-$lighting=[ordered]@{lighting_quality='low';reflection_quality='ultra';gi_quality='high';reflection_opaque='auto';reflection_glass='auto';reflection_water='auto';volumetrics_quality=$default;volumetrics_lighting=$default;texture_detail=$default;depth_of_field='on'}
+$lighting=[ordered]@{lighting_quality='low';reflection_quality='ultra';gi_quality='high';allow_rt='1';reflection_opaque='full';reflection_glass='full';reflection_water='half';volumetrics_quality=$default;volumetrics_lighting=$default;texture_detail=$default;depth_of_field='on'}
 foreach($key in $lighting.Keys){if($s.Get($key) -ne $lighting[$key]){throw "Recommended $key is '$($s.Get($key))', not '$($lighting[$key])'"}}
 $file=$s.ReadGameValues()
 foreach($pair in 'lighting_quality=low','reflection_quality=ultra','global_illumination_quality=high','volumetrics_quality=default','volumetrics_lighting_quality=default','texture_detail=default'){
     $field,$want=$pair -split '='; if($file[$field] -ne $want){throw "Recommended writes $field=$($file[$field]), not $want"}
 }
 if($launch.Invoke($null,@($s,$false))['LARP_DOF'] -ne 'on'){throw 'Recommended does not launch with depth of field on'}
+if($launch.Invoke($null,@($s,$false))['KXR_REFLECTION_LAYERS'] -ne 'full,full,half'){throw 'Recommended reflections did not reach the game'}
 if(!$s.RecommendedActive()){throw 'Recommended is not active after a restart'}
 'PASS Recommended lighting, texture detail and depth of field'
 
@@ -158,6 +159,7 @@ foreach($p in $picture){
 }
 $s.ApplyRecommended(); $s.Set('allow_rt','0'); $resolution=$s.Get('resolution')
 $s.ApplyPs5Pro(); $s=Read-TestProfile
+foreach($key in 'reflection_opaque','reflection_glass','reflection_water'){if($s.Get($key) -ne 'auto'){throw "PS5 Pro style changed $key"}}
 if(!$s.Ps5ProActive() -or $s.RecommendedActive() -or $s.HighFpsActive() -or $s.ConsoleActive()){throw 'PS5 Pro style is not the active preset after a restart'}
 if($s.Get('resolution') -ne $resolution){throw 'PS5 Pro style changed the resolution'}
 $file=$s.ReadGameValues()

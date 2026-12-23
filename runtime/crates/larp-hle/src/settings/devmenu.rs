@@ -5,14 +5,15 @@
 //! runs without it. Nothing here is saved: the next start has the game's own world again.
 
 use std::os::windows::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use larp_gpu::overlay::{self, Band, Panel, Row, Span, Tone};
+use larp_gpu::overlay::{self, OtherMenu, SettingsCard};
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
 
+use super::menu::{went_down, wrap};
 use super::{BACK, CONFIRM, DOWN, LEFT, RIGHT, TOGGLE, UP};
 
 /// The plugin's commands (`apps/devmenu` `game::command`).
@@ -97,12 +98,12 @@ const ITEMS: [(Item, &str, &str); 7] = [
     (Item::Cars, "Cars", "Fewer cars, driving and parked. Those already there leave as you move on."),
 ];
 
-const COLUMNS: u16 = 74;
-const VALUE_AT: u16 = 34;
+/// Characters in a line under the rows, as in the F11 menu.
+pub(super) const LINE: usize = 62;
 /// Held keys repeat after the first, then at the second.
 const REPEAT: (Duration, Duration) = (Duration::from_millis(400), Duration::from_millis(110));
 /// VISE without a tick after this long is not coming.
-const START: Duration = Duration::from_secs(25);
+pub(super) const START: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 struct Menu {
@@ -116,7 +117,7 @@ struct Menu {
     started: Option<Instant>,
     /// What was asked and the plugin has not shown yet: it answers a tick later.
     asked: Option<(Status, Instant)>,
-    drawn: Option<Vec<Row>>,
+    drawn: Option<SettingsCard>,
 }
 
 static MENU: Mutex<Option<Menu>> = Mutex::new(None);
@@ -131,14 +132,14 @@ fn wide(path: &std::ffi::OsStr) -> Vec<u16> {
 
 /// Loads VISE and has it load its plugins, on a thread of its own. The benchmark's proxy may have done so
 /// already (`LARP_BENCH_ROUTE`): then the plugin is only waited for.
-fn start() {
+pub(super) fn start() {
     if STARTED.swap(true, Ordering::AcqRel) {
         return;
     }
     let run = || {
         let done = std::env::current_exe()
             .map_err(|e| e.to_string())
-            .and_then(|exe| boot(&exe.parent().unwrap_or(Path::new(".")).join("vise")));
+            .and_then(|exe| boot(&vise_of(exe.parent().unwrap_or(Path::new(".")))));
         if let Err(why) = done {
             tracing::warn!(%why, "dev menu: VISE did not start");
             let _ = FAILED.set(why);
@@ -147,6 +148,50 @@ fn start() {
     if std::thread::Builder::new().name("dev-menu-start".into()).spawn(run).is_err() {
         let _ = FAILED.set("no thread for it".into());
     }
+}
+
+/// The VISE folder of an exe in `dir`. The OptiScaler runtime uses the one in `bin` too, so a mod put there
+/// works whichever upscaler is chosen; its own is only for when that one is missing.
+fn vise_of(dir: &Path) -> PathBuf {
+    if dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("OptiScalerRuntime"))
+        && let Some(shared) = dir.parent().map(|bin| bin.join("vise"))
+        && shared.join("vise_core.dll").is_file()
+    {
+        return shared;
+    }
+    dir.join("vise")
+}
+
+/// Starts VISE at once when its plugins folder holds more than KXR's own, or the co-op mod is loaded: those
+/// mods work from the start of the title, and VISE takes some 20 s. Without them it waits for F7 or F8. `LARP_NO_MODS=1` leaves them out, as other mods.
+fn start_for_mods() {
+    static LOOKED: AtomicBool = AtomicBool::new(false);
+    if LOOKED.swap(true, Ordering::AcqRel) || std::env::var("LARP_NO_MODS").is_ok_and(|v| v.trim() == "1") {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else { return };
+    let mut others = others_in(&vise_of(exe.parent().unwrap_or(Path::new("."))).join("plugins"));
+    // SAFETY: a name that ends in a zero.
+    if !unsafe { GetModuleHandleW(wide("kxr-coop.asi".as_ref()).as_ptr()) }.is_null() {
+        others.push("kxr-coop.asi".into());
+    }
+    if !others.is_empty() {
+        println!("VISE mods      {}", others.join(", "));
+        start();
+    }
+}
+
+/// The mods in `plugins`: not KXR's own plugin, nor VISE's script plugin, which does nothing by itself.
+fn others_in(plugins: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(plugins)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.to_ascii_lowercase().ends_with(".asi") && !["kxr-devmenu.asi", "vise-luau.asi"].iter().any(|own| n.eq_ignore_ascii_case(own)))
+        .collect();
+    names.sort();
+    names
 }
 
 fn boot(vise: &Path) -> Result<(), String> {
@@ -172,6 +217,11 @@ fn boot(vise: &Path) -> Result<(), String> {
         tracing::info!(code, "dev menu: VISE started");
     }
     Ok(())
+}
+
+/// Why VISE did not start, if it did not.
+pub(super) fn failed() -> Option<&'static str> {
+    FAILED.get().map(String::as_str)
 }
 
 fn plugin() -> Option<Plugin> {
@@ -244,13 +294,14 @@ fn ask(item: Item, way: i32, now: Status) -> Option<(u32, u32, Status)> {
 /// The menu's share of a poll of the input, before the F10 menu's: `f8` and the `held` actions, `anything`
 /// pressed at all. True if neither the title nor the F10 menu is to get this poll.
 pub fn input(held: u32, f8: bool, anything: bool) -> bool {
+    start_for_mods();
     let mut guard = MENU.lock().unwrap_or_else(PoisonError::into_inner);
     let menu = guard.get_or_insert_with(Menu::default);
     poll(menu, held, f8, anything, Instant::now())
 }
 
 fn poll(m: &mut Menu, held: u32, f8: bool, anything: bool, now: Instant) -> bool {
-    let f8_pressed = f8 && !std::mem::replace(&mut m.f8, f8);
+    let f8_pressed = went_down(&mut m.f8, f8);
     let fresh = held & !std::mem::replace(&mut m.held, held);
     if !m.open {
         if f8_pressed && !super::menu_open() {
@@ -313,10 +364,10 @@ fn poll(m: &mut Menu, held: u32, f8: bool, anything: bool, now: Instant) -> bool
     }
 
     let waited = m.started.map_or(Duration::ZERO, |at| now.duration_since(at));
-    let rows = rows(m.cursor, shown, FAILED.get().map(String::as_str), read(), waited);
-    if m.drawn.as_ref() != Some(&rows) {
-        m.drawn = Some(rows.clone());
-        overlay::show(Panel { columns: COLUMNS, rows });
+    let card = card(m.cursor, shown, FAILED.get().map(String::as_str), read(), waited);
+    if m.drawn.as_ref() != Some(&card) {
+        m.drawn = Some(card.clone());
+        overlay::show_settings_card(card);
     }
     true
 }
@@ -333,48 +384,53 @@ fn value(item: Item, s: Status) -> String {
     }
 }
 
+/// How a line is meant.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Mood {
+    Plain,
+    Good,
+    Bad,
+}
+
 /// The line under the list: how the last command went, or what is being waited for.
-fn state_line(shown: Option<Status>, failed: Option<&str>, raw: Option<Status>, waited: Duration) -> (String, Tone) {
+fn state_line(shown: Option<Status>, failed: Option<&str>, raw: Option<Status>, waited: Duration) -> (String, Mood) {
     if let Some(why) = failed {
-        return (format!("Not available: {why}."), Tone::Later);
+        return (format!("Not available: {why}."), Mood::Bad);
     }
     match (shown.or(raw).map(|s| s.note), shown.is_some()) {
-        (Some(5), _) => ("Stopped: a command failed inside the game. Restart to use this menu.".into(), Tone::Later),
-        (Some(1), _) => ("Teleporting...".into(), Tone::Now),
-        (_, false) if raw.is_some() => ("Waiting until you are in the game world.".into(), Tone::Dim),
-        (_, false) if waited > START => ("Did not start. It needs game version 1.0.2.1.".into(), Tone::Later),
-        (_, false) => ("Starting...".into(), Tone::Dim),
-        (Some(2), _) => ("You are at the waypoint.".into(), Tone::Now),
-        (Some(3), _) => ("There is no waypoint. Set one on the map.".into(), Tone::Later),
-        (Some(4), _) => ("The teleport did not get there.".into(), Tone::Later),
-        _ => ("Ready. Nothing here is saved.".into(), Tone::Dim),
+        (Some(5), _) => ("Stopped: a command failed inside the game. Restart to use this menu.".into(), Mood::Bad),
+        (Some(1), _) => ("Teleporting...".into(), Mood::Good),
+        (_, false) if raw.is_some() => ("Waiting until you are in the game world.".into(), Mood::Plain),
+        (_, false) if waited > START => ("Did not start. It needs game version 1.0.2.1.".into(), Mood::Bad),
+        (_, false) => ("Starting...".into(), Mood::Plain),
+        (Some(2), _) => ("You are at the waypoint.".into(), Mood::Good),
+        (Some(3), _) => ("There is no waypoint. Set one on the map.".into(), Mood::Bad),
+        (Some(4), _) => ("The teleport did not get there.".into(), Mood::Bad),
+        _ => ("Ready. Nothing here is saved.".into(), Mood::Plain),
     }
 }
 
-fn rows(cursor: usize, shown: Option<Status>, failed: Option<&str>, raw: Option<Status>, waited: Duration) -> Vec<Row> {
-    let span = |column, text: String, tone| Span { column, text, tone };
-    let rule = || Row { band: Band::Rule, spans: Vec::new() };
-    let mut rows = vec![Row { band: Band::Title, spans: vec![span(1, "KXR dev menu".into(), Tone::Heading)] }, rule()];
-    for (i, (item, label, _)) in ITEMS.into_iter().enumerate() {
-        let here = i == cursor;
-        let mut spans = vec![span(2, label.into(), if here { Tone::Heading } else { Tone::Text })];
-        if let Some(s) = shown {
-            let text = value(item, s);
-            let turns = !matches!(item, Item::Teleport | Item::Lightning);
-            spans.push(span(VALUE_AT, if here && turns { format!("< {text} >") } else { text }, Tone::Value));
-        }
-        rows.push(Row { band: if here { Band::Selected } else { Band::Plain }, spans });
+fn card(cursor: usize, shown: Option<Status>, failed: Option<&str>, raw: Option<Status>, waited: Duration) -> SettingsCard {
+    let (status, mood) = state_line(shown, failed, raw, waited);
+    let turns = !matches!(ITEMS[cursor].0, Item::Teleport | Item::Lightning);
+    SettingsCard {
+        title: "WORLD".into(),
+        rows: ITEMS.iter().map(|(item, label, _)| ((*label).into(), shown.map_or(String::new(), |s| value(*item, s)))).collect(),
+        selected: cursor,
+        // Left and Right change it at once: shown with its arrows.
+        editing: turns && shown.is_some(),
+        details: wrap(ITEMS[cursor].2, LINE),
+        status,
+        warning: mood == Mood::Bad,
+        other: Some(OtherMenu {
+            heading: "DEV MENU",
+            key: "F8",
+            keys: "UP / DOWN    MOVE       LEFT / RIGHT    CHANGE       ENTER    DO IT       F8    CLOSE",
+            good: mood == Mood::Good,
+            ..OtherMenu::default()
+        }),
+        ..SettingsCard::default()
     }
-    rows.push(rule());
-    rows.push(Row { band: Band::Plain, spans: vec![span(1, ITEMS[cursor].2.into(), Tone::Text)] });
-    let (text, tone) = state_line(shown, failed, raw, waited);
-    rows.push(Row { band: Band::Plain, spans: vec![span(1, text, tone)] });
-    rows.push(rule());
-    rows.push(Row {
-        band: Band::Plain,
-        spans: vec![span(1, "Up/Down move   Left/Right change   Enter do it   F8 close".into(), Tone::Dim)],
-    });
-    rows
 }
 
 #[cfg(test)]
@@ -387,6 +443,32 @@ mod tests {
     fn names_hash_as_the_game_hashes_them() {
         // The one the route benchmark has always set.
         assert_eq!(WEATHERS[1].1, 1_632_247_697);
+    }
+
+    #[test]
+    fn both_runtimes_use_the_same_vise_folder() {
+        let bin = std::env::temp_dir().join(format!("kxr-vise-{}", std::process::id()));
+        let opti = bin.join("OptiScalerRuntime");
+        std::fs::create_dir_all(bin.join("vise")).unwrap();
+        assert_eq!(vise_of(&opti), opti.join("vise"));
+        std::fs::write(bin.join("vise").join("vise_core.dll"), "").unwrap();
+        assert_eq!(vise_of(&opti), bin.join("vise"));
+        assert_eq!(vise_of(&bin), bin.join("vise"));
+        std::fs::remove_dir_all(&bin).unwrap();
+    }
+
+    #[test]
+    fn only_other_plugins_start_vise_early() {
+        let dir = std::env::temp_dir().join(format!("kxr-plugins-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["kxr-devmenu.asi", "vise-luau.asi", "readme.txt", "old.asi.off"] {
+            std::fs::write(dir.join(name), "").unwrap();
+        }
+        assert!(others_in(&dir).is_empty());
+        std::fs::write(dir.join("ViceGarageBoats.asi"), "").unwrap();
+        assert_eq!(others_in(&dir), ["ViceGarageBoats.asi"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(others_in(&dir).is_empty());
     }
 
     #[test]
@@ -411,17 +493,44 @@ mod tests {
     }
 
     #[test]
-    fn every_line_fits_the_panel() {
+    fn f8_opens_and_closes_every_time() {
+        let _one = super::super::menu::ONE_MENU.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut m = Menu::default();
+        for round in 0..3 {
+            for (down, open) in [(true, true), (true, true), (false, true), (true, false), (true, false), (false, false)] {
+                poll(&mut m, 0, down, down, Instant::now());
+                assert_eq!(m.open, open, "round {round}");
+            }
+        }
+        // Escape closes it, and F8 opens it again.
+        for (held, f8, open) in [(0, true, true), (0, false, true), (BACK, false, false), (0, false, false), (0, true, true), (0, false, true), (0, true, false)] {
+            poll(&mut m, held, f8, f8 || held != 0, Instant::now());
+            assert_eq!(m.open, open);
+        }
+    }
+
+    #[test]
+    fn the_card_says_what_the_cursor_is_on() {
         for cursor in 0..ITEMS.len() {
             for note in 0..6 {
                 for shown in [None, Some(Status { note, ..HERE })] {
-                    for row in rows(cursor, shown, None, shown, START * 2) {
-                        for s in row.spans {
-                            assert!(usize::from(s.column) + s.text.len() <= usize::from(COLUMNS), "{}", s.text);
-                        }
-                    }
+                    let c = card(cursor, shown, None, shown, START * 2);
+                    assert!(c.selected == cursor && c.rows.len() == ITEMS.len() && c.details.len() <= 2);
+                    assert!(c.status.len() <= 76, "{}", c.status);
+                    assert!(!c.editing || shown.is_some());
                 }
             }
+        }
+    }
+
+    /// `KXR_PANELS=<folder>`: as `coop`'s.
+    #[test]
+    #[ignore = "writes pictures"]
+    fn cards_to_look_at() {
+        let dir = PathBuf::from(std::env::var("KXR_PANELS").unwrap());
+        for (name, c) in [("8-ready", card(3, Some(HERE), None, Some(HERE), START)), ("9-starting", card(0, None, None, None, Duration::ZERO))] {
+            let (w, h, rgb) = overlay::preview_card(c, (3440, 1440)).unwrap();
+            std::fs::write(dir.join(format!("{name}-{w}x{h}.rgb")), rgb.concat()).unwrap();
         }
     }
 }

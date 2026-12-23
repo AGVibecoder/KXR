@@ -39,7 +39,8 @@ if($CodeOnly){
     }
     foreach($item in Get-ChildItem -LiteralPath 'defaults' -File -Recurse){
         $relative=[IO.Path]::GetRelativePath((Resolve-Path defaults).Path,$item.FullName)
-        if ($relative -notin @('README.txt','CREDITS.md','runtime.env','bin\OptiScalerRuntime\OptiScaler.ini','bin\OptiScalerRuntime\vise\vise.ini','bin\vise\vise.ini')){throw "Unlisted default $relative"}
+        if ($relative -notin @('README.txt','CREDITS.md','runtime.env','bin\mods\PUT MODS HERE.txt','bin\OptiScalerRuntime\OptiScaler.ini','bin\OptiScalerRuntime\vise\vise.ini','bin\vise\vise.ini')){throw "Unlisted default $relative"}
+        [void][IO.Directory]::CreateDirectory((Split-Path (Join-Path $stage $relative)))
         Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $stage $relative) -Force
     }
 }
@@ -98,8 +99,8 @@ if($StageOnly -or $CodeOnly){return}
 [void][IO.Directory]::CreateDirectory((Join-Path $root 'dist'))
 & $Compiler /Q "/DStageName=$StageName" 'installer/KXR.iss'
 if($LASTEXITCODE){throw 'Installer build failed'}
-& "$root/installer/portable.ps1" -Stage $stage -Output "$root/dist/KXR-1.7.1-Portable.zip"
-'KXR 1.7.1 built'
+& "$root/installer/portable.ps1" -Stage $stage -Output "$root/dist/KXR-1.8.1-Portable.zip"
+'KXR 1.8.1 built'
 } finally {
     $env:CARGO_TARGET_DIR=$originalTarget
     $env:CARGO_ENCODED_RUSTFLAGS=$originalFlags

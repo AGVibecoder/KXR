@@ -18,6 +18,44 @@ namespace KestrelLauncher
 
         public static string Dir(Store st) { return Path.Combine(st.BinDir, "mods"); }
 
+        // Mods made for VISE only work from its own plugins folder.
+        private static string ViseDir(Store st) { return Path.Combine(st.BinDir, "vise", "plugins"); }
+        private static readonly string[] Own = { "kxr-devmenu.asi", "vise-luau.asi" };
+
+        private static bool IsVisePlugin(string path)
+        {
+            return path.EndsWith(".asi", StringComparison.OrdinalIgnoreCase) &&
+                System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(path)).Contains("vise_plugin_init");
+        }
+
+        // Moves VISE mods that were put in the mods folder to where VISE reads them.
+        public static void Sort(Store st)
+        {
+            if (!Directory.Exists(Dir(st)) || !File.Exists(Path.Combine(st.BinDir, "vise", "vise_core.dll"))) return;
+            foreach (string f in Directory.GetFiles(Dir(st), "*.asi"))
+            {
+                try
+                {
+                    if (Own.Contains(Path.GetFileName(f).ToLowerInvariant()) || !IsVisePlugin(f)) continue;
+                    Directory.CreateDirectory(ViseDir(st));
+                    string to = Path.Combine(ViseDir(st), Path.GetFileName(f));
+                    File.Copy(f, to, true);
+                    File.Delete(f);
+                    RemoveDisabledTwin(ViseDir(st), Path.GetFileName(f));
+                }
+                catch (IOException) { } // in use: the next start of KXR moves it
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+
+        // The folder a listed mod is in.
+        private static string Home(Store st, string name)
+        {
+            string v = Path.Combine(ViseDir(st), name);
+            bool here = File.Exists(Path.Combine(Dir(st), name)) || File.Exists(Path.Combine(Dir(st), name + ".off"));
+            return !here && !Own.Contains(name.ToLowerInvariant()) && (File.Exists(v) || File.Exists(v + ".off")) ? ViseDir(st) : Dir(st);
+        }
+
         private static bool IsMod(string path, out bool enabled)
         {
             string n = path.ToLowerInvariant();
@@ -28,9 +66,10 @@ namespace KestrelLauncher
         public static List<Dictionary<string, object>> List(Store st)
         {
             var list = new List<Dictionary<string, object>>();
-            string dir = Dir(st);
-            if (!Directory.Exists(dir)) return list;
-            foreach (string f in Directory.GetFiles(dir).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+            Sort(st);
+            var files = new[] { Dir(st), ViseDir(st) }.Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d))
+                .Where(f => !Own.Contains(Path.GetFileName(f).ToLowerInvariant()));
+            foreach (string f in files.OrderBy(x => Path.GetFileName(x), StringComparer.OrdinalIgnoreCase))
             {
                 bool on;
                 if (!IsMod(f, out on)) continue;
@@ -106,6 +145,7 @@ namespace KestrelLauncher
                 }
                 catch (Exception ex) { problems.Add(Path.GetFileName(path) + ": " + ex.Message); }
             }
+            Sort(st);
             return problems.Count == 0 ? null : string.Join("\n", problems.ToArray());
         }
 
@@ -132,6 +172,11 @@ namespace KestrelLauncher
             {
                 var modEntries = zip.Entries.Where(e => e.Name.EndsWith(".asi", StringComparison.OrdinalIgnoreCase) ||
                                                          e.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (zip.Entries.Any(e => e.Name.Equals("logos-installeur.exe", StringComparison.OrdinalIgnoreCase)))
+                {
+                    problems.Add("Real Car Logos has its own installer. Unzip it somewhere else, run Installer.bat, and give it your game folder and this mods folder:\n" + dir);
+                    return 0;
+                }
                 if (modEntries.Count == 0) { problems.Add(Path.GetFileName(zipPath) + ": no .dll or .asi inside"); return 0; }
                 var bases = modEntries.Select(e => e.FullName.Substring(0, e.FullName.Length - e.Name.Length)).Distinct()
                     .OrderBy(b => b.Length).ToList();
@@ -159,10 +204,10 @@ namespace KestrelLauncher
 
         public static string Toggle(Store st, string file, bool on)
         {
-            string dir = Dir(st);
             string name = Path.GetFileName(file ?? "");
             bool dummy;
             if (name.Length == 0 || !IsMod(name, out dummy)) return "Unknown mod.";
+            string dir = Home(st, name);
             string live = Path.Combine(dir, name), off = live + ".off";
             try
             {
@@ -175,10 +220,10 @@ namespace KestrelLauncher
 
         public static string Remove(Store st, string file)
         {
-            string dir = Dir(st);
             string name = Path.GetFileName(file ?? "");
             bool dummy;
             if (name.Length == 0 || !IsMod(name, out dummy)) return "Unknown mod.";
+            string dir = Home(st, name);
             try
             {
                 foreach (string p in new[] { Path.Combine(dir, name), Path.Combine(dir, name + ".off") })

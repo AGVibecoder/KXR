@@ -396,14 +396,21 @@ fn panel_scale(height: u32) -> f32 {
 pub(super) fn settings(width: u32, height: u32, card: &crate::overlay::SettingsCard) -> Canvas {
     const W: f32 = 404.0;
     let k = panel_scale(height).min(width as f32 / (W + 24.0));
-    let details = 74.0 + 29.0 * card.rows.len().max(3) as f32;
+    let other = card.other.as_ref();
+    let least = if other.is_some() { 0 } else { 3 };
+    let facts = 74.0 + 29.0 * card.rows.len().max(least) as f32;
+    let details = facts + other.map_or(0.0, |o| if o.facts.is_empty() { 0.0 } else { 6.0 + 17.0 * o.facts.len() as f32 });
     let foot = details + 14.0 * card.details.len() as f32;
     let mut canvas = Canvas::new((W * k).ceil() as u32, ((foot + 52.0) * k).ceil() as u32);
     canvas.k = k;
     let mut p = Pen { c: canvas, k };
     p.rect(0.0, 0.0, W, 2.5, ACCENT, 1.0);
     p.text(PAD, 25.0, 30.0, 600, O_WHITE, Align::Left, "KXR");
-    let (heading, hotkey) = if card.advanced { ("ADVANCED", "F11") } else { ("SETTINGS", "F10") };
+    let (heading, hotkey) = match other {
+        Some(o) => (o.heading, o.key),
+        None if card.advanced => ("ADVANCED", "F11"),
+        None => ("SETTINGS", "F10"),
+    };
     p.text(PAD + 58.0, 31.0, 10.0, 400, O_LABEL, Align::Left, heading);
     p.text(W - PAD, 20.0, 13.0, 600, O_WHITE, Align::Right, hotkey);
     p.text(W - PAD, 35.0, 10.0, 400, O_LABEL, Align::Right, &card.page);
@@ -422,15 +429,30 @@ pub(super) fn settings(width: u32, height: u32, card: &crate::overlay::SettingsC
         p.text(PAD + 9.0, top + 13.5, label_size, 400, if active { O_WHITE } else { O_LABEL }, Align::Left, name);
         p.text(W - PAD - 9.0, top + 13.5, value_size, 600, if active { ACCENT } else { O_WHITE }, Align::Right, &value);
     }
+    for (i, (name, value, warns)) in other.iter().flat_map(|o| &o.facts).enumerate() {
+        let mid = facts + 6.0 + 17.0 * i as f32;
+        let took = p.text(PAD + 9.0, mid, 10.5, 400, O_LABEL, Align::Left, name);
+        let room = W - PAD * 2.0 - 30.0 - took;
+        let size = 11.0 * room / p.measure(11.0, 600, value).max(room);
+        p.text(W - PAD - 9.0, mid, size, 600, if *warns { O_WARN } else { O_WHITE }, Align::Right, value);
+    }
     for (i, line) in card.details.iter().enumerate() {
         let room = W - PAD * 2.0;
         let size = 10.5 * room / p.measure(10.5, 400, line).max(room);
         p.text(PAD, details + 4.0 + 14.0 * i as f32, size, 400,
-               if i + 1 == card.details.len() { ACCENT } else { O_LABEL }, Align::Left, line);
+               if other.is_none() && i + 1 == card.details.len() { ACCENT } else { O_LABEL }, Align::Left, line);
     }
     p.rect(PAD, foot, W - PAD * 2.0, 0.6, O_LABEL, 0.22);
-    p.text(PAD, foot + 14.0, 10.5, 400, if card.warning { O_WARN } else { O_LABEL }, Align::Left, &card.status);
+    let status = if card.warning {
+        O_WARN
+    } else if other.is_some_and(|o| o.good) {
+        ACCENT
+    } else {
+        O_LABEL
+    };
+    p.text(PAD, foot + 14.0, 10.5, 400, status, Align::Left, &card.status);
     let keys = match (card.pad, card.editing) {
+        _ if other.is_some() => other.map_or("", |o| o.keys),
         (true, true) => "LEFT / RIGHT    CHANGE          A    SAVE          B    CANCEL",
         (false, true) => "LEFT / RIGHT    CHANGE          ENTER    SAVE          ESC    CANCEL",
         (true, false) => "LB / RB    TAB          D-PAD    MOVE          A    EDIT          B    CLOSE",

@@ -278,6 +278,18 @@ namespace KestrelLauncher
                     case "modToggle": Report(Mods.Toggle(_st, Str(m, "file"), Str(m, "on") == "True" || Str(m, "on") == "true")); PushState(); break;
                     case "modRemove": Report(Mods.Remove(_st, Str(m, "file"))); PushState(); break;
                     case "importSaves": ImportSaves(); break;
+                    case "saveBackup":
+                    case "saveRestore":
+                        if (GameRunning()) { Toast("Close the game first.", "error"); break; }
+                        string saves = Path.Combine(_st.DataGameDir, "saves");
+                        if (Str(m, "t") == "saveBackup") Toast("Saves backed up: " + SaveBackups.Show(SaveBackups.Make(_st.AppDir, saves)), "ok");
+                        else
+                        {
+                            string kept = SaveBackups.Restore(_st.AppDir, saves, Str(m, "name"));
+                            Toast("Saves restored." + (kept == null ? "" : " The ones you had are backed up too."), "ok");
+                        }
+                        PushState();
+                        break;
                     case "refresh": PushState(); break;
                     case "bench": RunBench(Str(m, "standard") == "True" || Str(m, "standard") == "true"); break;
                     case "checkUpdate": CheckUpdate(true); break;

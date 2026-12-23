@@ -896,7 +896,7 @@ fn apply_change(s: &mut State, o: usize, to: Pick) -> String {
 }
 
 /// Words / characters of `text` in lines of at most `width` display columns.
-fn wrap(text: &str, width: usize) -> Vec<String> {
+pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut lines = vec![String::new()];
     let mut col = 0usize;
     let mut is_first_word = true;
@@ -1207,6 +1207,16 @@ fn show_controls(s: &State) {
         columns: COLUMNS,
         rows,
     });
+}
+
+/// Held by tests that open a menu: whether one is open is one flag for all.
+#[cfg(test)]
+pub(super) static ONE_MENU: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Whether a key went down with this poll. `was` follows the key at every poll, also while it is up: without
+/// that the first press was the only one ever seen.
+pub(super) fn went_down(was: &mut bool, is: bool) -> bool {
+    !std::mem::replace(was, is) && is
 }
 
 /// The menu as it stands, shown from the next present: the new look, or
