@@ -32,9 +32,9 @@ You also need 64-bit Windows 10 version 2004 or later, .NET Framework 4.8 and a 
 
 Near the minimum, close other programs and start with the **High FPS** preset or a lower resolution.
 
-## Neural rendering in 1.7.1 (experimental)
+## Neural rendering for RDNA 3 (experimental)
 
-KXR can rebuild the finished picture with a neural network before the interface is drawn. Everything it needs is in the package. It is **off by default** and runs on **Radeon RX 7000 cards only**. On other cards it stays off.
+KXR can rebuild the finished picture with a neural network before the interface is drawn. Everything it needs is in the package. It is **off by default** and runs on **AMD RDNA 3 graphics cards (Radeon RX 7000) only**. On other cards, including RX 6000 and RX 9000, it stays off.
 
 Turn it on under **Settings → Picture → Neural rendering**, or in game with F10. It needs FSR upscaling. The percentage is the resolution the network works at, so lower is faster. These are the times for the whole step on an RX 7900 XTX, measured outside the game:
 

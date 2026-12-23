@@ -1,4 +1,4 @@
-KXR 1.7.1 adds **experimental neural rendering for Radeon RX 7000 cards**. Everything it needs is in the package.
+KXR 1.7.1 adds **experimental neural rendering for AMD RDNA 3 graphics cards (Radeon RX 7000)**. Everything it needs is in the package.
 
 ## Neural rendering
 
@@ -8,7 +8,7 @@ A neural network rebuilds the finished picture before the interface is drawn. It
 2. Start with **50%**, the fastest choice. The percentage is the resolution the network works at.
 3. Keep FSR upscaling on. The first seconds show the normal picture while the model loads.
 
-- **RX 7000 only.** On other cards it stays off, and the rest of KXR works as before.
+- **RDNA 3 only (Radeon RX 7000).** It is built for the matrix units in these cards. On other cards, including RX 6000 and RX 9000, it stays off, and the rest of KXR works as before.
 - **It lowers FPS.** On an RX 7900 XTX at 3440 x 1440 it adds about 5 ms to every real frame at 50% and 17 ms at 100%, measured outside the game. Smaller cards are slower.
 - **The download is larger**, because the model is 213 MB.
 - The Recommended preset turns it off again.
