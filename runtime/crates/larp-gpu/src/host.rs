@@ -1420,6 +1420,61 @@ pub(crate) fn log_removal_context() {
     }
 }
 
+/// The card, for the stall observer (`crate::stall::say`), in every build:
+/// whether the device is still there, how far each host queue came, and of
+/// each queue the oldest submission it has not finished, with the pipelines
+/// its lists bind. A queue runs its submissions in order, so a card that
+/// stands still stands in one of these. Windows can reset one engine of the
+/// card (LiveKernelEvent 141) and leave the device there and the fence where
+/// it was: the wait then never ends and nothing else says why. Takes no lock
+/// it would have to wait for.
+pub(crate) fn card_now() -> Vec<String> {
+    let Some(host) = host() else { return Vec::new() };
+    let mut out = Vec::new();
+    // SAFETY: plain queries.
+    let (removed, reached) =
+        unsafe { (host.device.GetDeviceRemovedReason(), host.fences.each_ref().map(|f| f.GetCompletedValue())) };
+    out.push(match removed {
+        Ok(()) => "card: the device is still there".to_owned(),
+        Err(e) => format!("card: the device is gone ({:#010x})", e.code().0),
+    });
+    let line = match LINE.try_lock() {
+        Ok(line) => line,
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => {
+            out.push("card: what it was sent is held by another thread".to_owned());
+            return out;
+        }
+    };
+    let flights = flights_of(&line);
+    for (queue, reached) in reached.into_iter().enumerate() {
+        let mine: Vec<&&Flight> = flights.iter().filter(|f| f.queue == queue && f.fence > reached).collect();
+        let name = crate::queues::name(queue);
+        let Some(first) = mine.first() else {
+            out.push(format!("card: {name} queue at {reached}, nothing sent and unfinished"));
+            continue;
+        };
+        out.push(format!(
+            "card: {name} queue stands at {reached}, {} submissions unfinished; the oldest is {} (up to {})",
+            mine.len(),
+            first.number,
+            first.fence
+        ));
+        for &n in &first.order {
+            let Some(list) = first.lists.get(n).map(crate::list::Detached::host) else { continue };
+            let Ok(pipelines) = list.pipelines.try_lock() else { continue };
+            let names = pipelines.iter().take(CARD_NOW_NAMES).cloned().collect::<Vec<_>>().join(" ");
+            let more = pipelines.len().saturating_sub(CARD_NOW_NAMES);
+            let more = if more == 0 { String::new() } else { format!(" and {more} more") };
+            out.push(format!("card:   list {n}: {names}{more}"));
+        }
+    }
+    out
+}
+
+/// Pipelines [`card_now`] names of one list at most.
+const CARD_NOW_NAMES: usize = 200;
+
 /// Time spent in submissions since the last frame-rate line, in
 /// microseconds: preparing them on the CPU (title memory copies, texture
 /// detiling), then waiting for the GPU.

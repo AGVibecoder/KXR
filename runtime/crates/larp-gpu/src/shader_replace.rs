@@ -315,6 +315,18 @@ fn read(dir: &Path) -> Result<HashMap<(String, &'static str), File>, String> {
             tracing::warn!("light gather fix unavailable, keeping KXR translation");
         }
     }
+    // Our own last blur of the title's reflection denoiser
+    // (`shaders/replace-optional/reflection_blur.hlsli`), when asked for.
+    if std::env::var("LARP_REFLECTION_DENOISER").is_ok_and(|s| s.trim() == "1") {
+        let blurs = ["dce085c07b9414b6", "2d16a9b30ad8b6bb"]
+            .map(|hash| dir.join(format!("reflection-denoiser/{hash}.compute.dxil")));
+        if larp_shader::emit::view_heap_limit() != (1 << 21) - 1 && blurs.iter().all(|p| p.is_file()) {
+            paths.extend(blurs);
+            tracing::info!("shader replacements: KXR reflection denoiser requested");
+        } else {
+            tracing::warn!("KXR reflection denoiser unavailable, keeping the title's");
+        }
+    }
     paths.retain(|path| {
         let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
         !name.split_once('.').is_some_and(|(hash, _)| native.contains(hash))

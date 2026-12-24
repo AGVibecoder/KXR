@@ -112,4 +112,5 @@ pub const SWITCHES: &[&str] = &[
     "LARP_COMPUTE_WAVE32",
     "LARP_RDNA_FLOAT",
     "LARP_SHADER_OPT",
+    "LARP_STRICT_SIGNATURES",
 ];

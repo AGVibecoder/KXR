@@ -170,6 +170,18 @@ fn replacements() {
             failed.push(e);
         }
     }
+    // The reflection denoiser's last blur, ours: opt-in as well (`LARP_REFLECTION_DENOISER`).
+    let blur_dir = out.join("reflection-denoiser");
+    for hash in ["dce085c07b9414b6", "2d16a9b30ad8b6bb"] {
+        let from = shaders.join(format!("replace-optional/{hash}.compute.hlsl"));
+        let to = blur_dir.join(format!("{hash}.compute.dxil"));
+        if !modified(&to).is_some_and(|made| Some(made) >= modified(&from) && Some(made) >= include) {
+            std::fs::create_dir_all(&blur_dir).expect("reflection denoiser output folder");
+            if let Err(e) = compile(&dxc(), &from, &to, "cs_6_6", Some(1_000_000), "-O3") {
+                failed.push(e);
+            }
+        }
+    }
     let mut jobs: Vec<(&Path, PathBuf, &'static str, Option<u32>, &'static str)> = Vec::new();
     for path in &files {
         let (Some(name), Some(kind)) =

@@ -67,7 +67,7 @@ foreach($dir in 'bin','bin/OptiScalerRuntime'){
 $shaders=Get-ChildItem 'runtime/target/shader-replace' -Recurse -File
 if($shaders | Where-Object Extension -NotIn '.dxil','.interface','.views'){throw 'Unexpected file in shader output'}
 Copy-Item 'runtime/target/shader-replace' "$stage/bin/shader-replace" -Recurse
-if((Get-ChildItem "$stage/bin/shader-replace" -Filter '*.dxil' -File -Recurse).Count -ne 179){throw 'Incomplete shader replacements'}
+if((Get-ChildItem "$stage/bin/shader-replace" -Filter '*.dxil' -File -Recurse).Count -ne 181){throw 'Incomplete shader replacements'}
 # Package each distinct binary once. The same pinned paths are used for setup and portable initialization.
 $pairs=New-Object 'System.Collections.Generic.List[string]'
 $seen=@{}
@@ -99,8 +99,8 @@ if($StageOnly -or $CodeOnly){return}
 [void][IO.Directory]::CreateDirectory((Join-Path $root 'dist'))
 & $Compiler /Q "/DStageName=$StageName" 'installer/KXR.iss'
 if($LASTEXITCODE){throw 'Installer build failed'}
-& "$root/installer/portable.ps1" -Stage $stage -Output "$root/dist/KXR-1.8.2-Portable.zip"
-'KXR 1.8.2 built'
+& "$root/installer/portable.ps1" -Stage $stage -Output "$root/dist/KXR-1.8.3-Portable.zip"
+'KXR 1.8.3 built'
 } finally {
     $env:CARGO_TARGET_DIR=$originalTarget
     $env:CARGO_ENCODED_RUSTFLAGS=$originalFlags

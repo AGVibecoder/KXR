@@ -14,7 +14,7 @@ namespace KestrelLauncher
         public const string RuntimeHash = "4ADD9DE921E01350302F6E757DB444A63160030F023F5F34D3DCC3986815D970";
         public const string TitleExe = "game_scarlett_master.exe";
         public const string Repo = "AGVibecoder/KXR";
-        public const string Version = "v1.8.2";
+        public const string Version = "v1.8.3";
 
     }
     internal enum Kind { Choice, Toggle, Text, Folder }
@@ -230,6 +230,8 @@ namespace KestrelLauncher
             Add("reflection_water", "Water reflections", Kind.Choice, "auto",
                 "Reflection resolution for water and pools. Auto and Half use half the render width and height. Full uses the render resolution, costs more GPU time and needs Global illumination on High. Restart the game to apply.",
                 C("Auto", "auto"), C("Half", "half"), C("Full", "full"));
+            Toggle("reflection_denoiser", "Smoother reflections (experimental)", false,
+                "KXR's own last cleaning step for ray-traced reflections. Made for less grain on wet roads, metal and other rough surfaces, but in our tests so far we could not see a difference. Mirrors and clear glass do not change. May cost a little GPU time. Needs Ray tracing. Restart the game to apply.");
             Add("gi_quality", "Global illumination", Kind.Choice, "high", "High is the highest level KXR offers, because Ultra causes lighting artifacts. Medium is the console's own level and traces reflections differently.",
                 C("Medium", "medium"), C("High", "high"));
             Add("volumetrics_quality", "Volumetrics quality", Kind.Choice, InGame, "Quality of volumetric fog and light shafts (saved to settings.ini).",
@@ -323,6 +325,8 @@ namespace KestrelLauncher
                 C("Automatic", "auto"), C("Always helper threads", "helpers"));
             Toggle("buffer_reuse", "Smoother driving (experimental)", true,
                 "Prepares buffers earlier and skips repeated work on ones that did not change. In our fast driving tests frame-to-frame jitter dropped by about 20%, with no FPS gain and no improvement when standing still. Restart the game to apply. Turn it off if you see flickering or missing objects.");
+            Toggle("strict_shaders", "Corrected shaders (experimental)", false,
+                "Corrects how 81 of the game's shaders are described to DirectX, so they pass Microsoft's shader check. Mostly water, pedestrians, plants and the minimap. Expect no visible change or FPS gain. Should work on any graphics card but was only tested on an RX 7900 XTX. The first start after switching it takes longer.");
             Toggle("high_fps_detail", "Lighter world detail", false,
                 "Sets object and grass distance to 0.75, small object culling to 1, trees and particles to medium, vehicle bias to 0.5 and detailed cars to 1. Switching off restores game defaults for these seven values.");
             Add("lod_scale", "Object detail distance", Kind.Choice, InGame, "How far detailed models are drawn (1 = game default). Lower means fewer draws; pop-in comes closer.",

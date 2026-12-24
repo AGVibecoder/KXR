@@ -12,7 +12,7 @@ foreach($file in $allowed){if($file -notin $paths){throw "Missing package file $
 foreach($entry in $paths){
     if($entry -notin $allowed -and $entry -notmatch '^bin/shader-replace/[a-zA-Z0-9_./-]+\.(dxil|interface|views)$'){throw "Unexpected file $entry"}
 }
-if(($paths -match '\.dxil$').Count -ne 179){throw 'Wrong DXIL file count'}
+if(($paths -match '\.dxil$').Count -ne 181){throw 'Wrong DXIL file count'}
 $omit=@(Get-Content "$PSScriptRoot/../obj/duplicates.txt" | ForEach-Object {
     $sha,$source,$target=$_.Split('|')
     foreach($part in $source,$target){if((Get-FileHash -LiteralPath (Join-Path $root $part)).Hash -ne $sha){throw "Duplicate mismatch for $part"}}

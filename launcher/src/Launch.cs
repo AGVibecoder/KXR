@@ -71,6 +71,9 @@ namespace KestrelLauncher
                 env["KXR37_HEAP_REUSE"] = "1";
                 env["KXR37_HEAP_EARLY"] = "1";
             }
+            // Experimental. Shader compiling needs it too: the shaders kept are made with it.
+            env["LARP_STRICT_SIGNATURES"] = st.Get("strict_shaders") == "1" ? "1" : "0";
+            env["LARP_REFLECTION_DENOISER"] = st.Get("reflection_denoiser") == "1" ? "1" : "0";
             env["LARP_UPLOAD_POOL"] = "1";
             env["LARP_WDDM_BATCH"] = "1";
             env["KXR37_GPU_DETILE"] = "adaptive";

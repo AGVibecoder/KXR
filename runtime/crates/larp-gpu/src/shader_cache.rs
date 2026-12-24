@@ -227,7 +227,16 @@ fn cached(
     (converter.translate)(container)
 }
 
-const MAGIC: &[u8; 4] = b"VSH1";
+/// Version 2 ends with a checksum ([`checksum`]).
+const MAGIC: &[u8; 4] = b"VSH2";
+/// Bytes of [`checksum`].
+const SUM: usize = 16;
+
+/// What an entry ends with: entries are written without waiting for the disk, so one
+/// cut short by a power cut can hold anything and still have its length.
+fn checksum(entry: &[u8]) -> [u8; SUM] {
+    *blake3::hash(entry).as_bytes().first_chunk().expect("32 bytes")
+}
 const STAGES: [HwStage; 8] = [
     HwStage::Ls,
     HwStage::Hs,
@@ -338,6 +347,8 @@ fn encode(s: &HostShader) -> Vec<u8> {
         word(&mut out, u32::from(slot));
         word(&mut out, entry);
     }
+    let sum = checksum(&out);
+    out.extend(sum);
     out
 }
 
@@ -356,6 +367,10 @@ fn decode(bytes: &[u8]) -> Option<HostShader> {
             let n = self.word()? as usize;
             Some(self.take(n)?.to_vec())
         }
+    }
+    let (bytes, sum) = bytes.split_last_chunk::<SUM>()?;
+    if checksum(bytes) != *sum {
+        return None;
     }
     let mut r = Reader(bytes);
     if r.take(4)? != MAGIC {
@@ -439,6 +454,40 @@ fn decode(bytes: &[u8]) -> Option<HostShader> {
         constant_reads,
         slot_views,
     })
+}
+
+#[cfg(test)]
+#[test]
+fn a_damaged_entry_is_not_read() {
+    let shader = HostShader {
+        stage: HwStage::Cs,
+        dxil: (0..200u8).collect(),
+        user_data: vec![UserData { index: 4, slot: 1, root: RootType::Table, dword: 2 }],
+        samplers: vec![[1, 2, 3, 4]],
+        static_samplers: Vec::new(),
+        root_cbvs: vec![1],
+        root_srvs: vec![252],
+        root_uavs: Vec::new(),
+        root_indexed_views: Vec::new(),
+        half_views: vec![(1, 7)],
+        half_accesses: 3,
+        lds_meetings: [0, 1],
+        constant_reads: Vec::new(),
+        slot_views: vec![(1, 2)],
+    };
+    let entry = encode(&shader);
+    let read = decode(&entry).expect("a whole entry reads back");
+    assert_eq!((read.dxil, read.samplers, read.half_views), (shader.dxil, shader.samplers, shader.half_views));
+    // As a power cut leaves them: any byte another, zeros to the end, or cut short.
+    for at in 0..entry.len() {
+        let mut torn = entry.clone();
+        torn[at] ^= 0x40;
+        assert!(decode(&torn).is_none(), "byte {at} changed");
+        assert!(decode(&entry[..at]).is_none(), "cut at {at}");
+        let mut zeros = entry.clone();
+        zeros[at..].fill(0);
+        assert!(decode(&zeros).is_none(), "zeros from {at}");
+    }
 }
 
 #[cfg(test)]

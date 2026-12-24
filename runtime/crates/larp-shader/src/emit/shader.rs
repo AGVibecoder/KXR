@@ -1150,6 +1150,9 @@ impl Shader {
         }
 
         let sigs = if graphics {
+            if self.pixel && super::strict_signatures() {
+                container::unread_follow_their_row(&mut self.inputs);
+            }
             let ins = self.signature_md(self.inputs.clone());
             let outs = self.signature_md(self.outputs.clone());
             let prims = self.signature_md(self.prims.clone());

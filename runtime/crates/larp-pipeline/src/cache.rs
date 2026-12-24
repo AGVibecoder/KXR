@@ -71,7 +71,10 @@ impl Cache {
             .write(true)
             .create_new(true)
             .open(&tmp)?;
-        let written = file.write_all(&output).and_then(|()| file.sync_all());
+        // Not flushed to the disk: that waited about 50 ms an entry on a hard disk, for some
+        // 26,000 entries at the first start after an update, with every thread waiting. An
+        // entry torn by a power cut is the reader's to notice (its checksum) and make again.
+        let written = file.write_all(&output);
         drop(file);
         let published = written.and_then(|()| std::fs::rename(&tmp, &path));
         if published.is_err() {

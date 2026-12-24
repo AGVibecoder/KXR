@@ -1778,6 +1778,14 @@ pub(crate) fn unread_query_state_drop() -> bool {
     *ON.get_or_init(|| std::env::var("LARP_UNREAD_QUERY_STATE_DROP").as_deref() == Ok("1"))
 }
 
+/// `LARP_STRICT_SIGNATURES=1` (off when unset): signatures exactly as DXC lays
+/// them out, for the programs whose elements share a register out of order or
+/// with an unread neighbour of another interpolation mode.
+pub(crate) fn strict_signatures() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_STRICT_SIGNATURES").as_deref() == Ok("1"))
+}
+
 pub(crate) fn kxr_packed16() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LARP_KXR_PACKED16").as_deref() == Ok("1"))

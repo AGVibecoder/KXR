@@ -64,15 +64,36 @@ impl SigElement {
     }
 }
 
+/// Gives a pixel input no code reads the interpolation mode of the read one
+/// in its register: DXIL wants one mode a register, and lowering changes only
+/// the mode of what is read (to constant, for a read per vertex).
+pub(crate) fn unread_follow_their_row(inputs: &mut [SigElement]) {
+    for i in 0..inputs.len() {
+        if inputs[i].usage != 0 || inputs[i].row.is_none() {
+            continue;
+        }
+        let read = inputs.iter().find(|e| e.usage != 0 && e.row == inputs[i].row).map(|e| e.interp);
+        if let Some(mode) = read {
+            inputs[i].interp = mode;
+        }
+    }
+}
+
 /// `ISG1`/`OSG1`: 32-byte rows, then the names.
 pub(crate) fn signature(elements: &[SigElement], input: bool) -> Vec<u8> {
+    signature_as(elements, input, super::strict_signatures())
+}
+
+/// [`signature`], `strict` as `LARP_STRICT_SIGNATURES` says.
+fn signature_as(elements: &[SigElement], input: bool, strict: bool) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend((elements.len() as u32).to_le_bytes());
     out.extend(8u32.to_le_bytes());
     // Validator 1.6 writes one name per element in element order, repeats
     // included, except that system values share theirs (it keys names by
     // the semantic's string, which is one static string per system value);
-    // the rows sorted by register (unallocated last).
+    // the rows sorted by register (unallocated last), those of one register
+    // by where their names are (`strict`), or by component as before.
     let mut offsets: Vec<u32> = Vec::new();
     let mut next = 8 + 32 * elements.len() as u32;
     let mut names = Vec::new();
@@ -90,7 +111,7 @@ pub(crate) fn signature(elements: &[SigElement], input: bool) -> Vec<u8> {
         }
     }
     let mut order: Vec<usize> = (0..elements.len()).collect();
-    order.sort_by_key(|&i| (elements[i].row.unwrap_or(u32::MAX), elements[i].col));
+    order.sort_by_key(|&i| (elements[i].row.unwrap_or(u32::MAX), if strict { offsets[i] } else { 0 }, elements[i].col));
     for i in order {
         let (e, offset) = (&elements[i], offsets[i]);
         let used = e.usage << e.col;
@@ -502,6 +523,53 @@ mod tests {
             o.copy_from_slice(&s.to_le_bytes());
         }
         out
+    }
+
+    /// Two outputs in one register whose element order is not their component
+    /// order: DXC's writer, and so the validator, puts the earlier name first.
+    #[test]
+    fn rows_of_one_register_follow_their_names() {
+        let e = |name: &str, row, col, cols: u8| SigElement {
+            name: name.into(),
+            index: 0,
+            kind: 0,
+            comp: 9,
+            interp: 2,
+            row: Some(row),
+            col,
+            cols,
+            usage: (1 << cols) - 1,
+            half: false,
+        };
+        let rows = |strict| {
+            let elements = [e("COLOR", 1, 3, 1), e("TEXCOORD", 1, 0, 3), e("A", 0, 0, 4)];
+            let part = signature_as(&elements, false, strict);
+            let word = |at: usize| u32::from_le_bytes(part[at..at + 4].try_into().unwrap());
+            (0..3).map(|k| (word(8 + 32 * k + 20), part[8 + 32 * k + 24])).collect::<Vec<_>>()
+        };
+        assert_eq!(rows(true), [(0, 0b1111), (1, 0b1000), (1, 0b0111)]);
+        // Without the switch, as it always was.
+        assert_eq!(rows(false), [(0, 0b1111), (1, 0b0111), (1, 0b1000)]);
+    }
+
+    #[test]
+    fn unread_inputs_take_the_mode_of_their_register() {
+        let e = |row, usage, interp| SigElement {
+            name: "TEXCOORD".into(),
+            index: 0,
+            kind: 0,
+            comp: 9,
+            interp,
+            row,
+            col: 0,
+            cols: 1,
+            usage,
+            half: false,
+        };
+        // Unread beside read constant; unread alone; no register; both read.
+        let mut inputs = [e(Some(5), 0, 2), e(Some(5), 1, 1), e(Some(6), 0, 2), e(None, 0, 2), e(None, 1, 4)];
+        unread_follow_their_row(&mut inputs);
+        assert_eq!(inputs.map(|e| e.interp), [1, 1, 2, 2, 4]);
     }
 
     #[test]
