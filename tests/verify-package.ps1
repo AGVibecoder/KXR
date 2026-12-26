@@ -18,7 +18,7 @@ foreach($entry in $all){
 }
 "PASS $($all.Count) files matched the clean stage"
 $asm=[Reflection.Assembly]::LoadFrom("$dir\KXR.exe")
-if($asm.GetName().Version.ToString() -ne '1.8.3.0'){throw 'Wrong launcher'}
+if($asm.GetName().Version.ToString() -ne '1.8.4.0'){throw 'Wrong launcher'}
 # The version the launcher shows, logs and compares updates with is the packaged one.
 $shown=$asm.GetType('KestrelLauncher.Brand').GetField('Version').GetRawConstantValue()
 $number=[version]($shown.TrimStart('v')+$(if($shown -notmatch '\..*\.'){'.0'}))
