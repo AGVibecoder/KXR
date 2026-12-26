@@ -35,6 +35,8 @@ namespace KestrelLauncher
         public void Load(int screenW, int screenH)
         {
             FirstRun = !File.Exists(SettingsIni);
+            // A new install starts on Recommended. A folder that has game settings keeps them.
+            bool fresh = FirstRun && !File.Exists(GameIni);
             if (FirstRun)
             {
                 string res = screenW + "x" + screenH;
@@ -43,6 +45,7 @@ namespace KestrelLauncher
             LoadSettings();
             ReadF10();
             LoadGraphicsDefaults();
+            if (fresh) ApplyRecommended();
             if (ResolveSettings(null) | MoveToFsr41()) Save();
         }
 

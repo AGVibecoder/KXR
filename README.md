@@ -60,6 +60,7 @@ That time is added to every real frame, so FPS drops. Smaller cards are slower, 
 ## New in 1.8.7
 
 - **Power lines are back.** KXR draws the game's power poles and power lines again. It used to leave them out because drawing them could freeze RX 7000 cards. On those cards their draws now wait for each other, which avoids the known cause. [Details](RELEASE-1.8.7.md)
+- **New installs start on Recommended.** Corrected shaders are on too. If you already use KXR, your settings stay as they are.
 
 ## New in 1.8.6
 

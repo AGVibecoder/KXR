@@ -21,7 +21,7 @@ Thank you to CuriousDominick and the Victory Bogdy contributors, who found the c
 
 ## Defaults
 
-New installs start with **Corrected shaders** on. If you already use KXR, your own settings stay as they are.
+New installs start on the **Recommended** preset, with **Corrected shaders** on. If that is too heavy for your PC, choose **High FPS** under the presets. If you already use KXR, your own settings stay as they are.
 
 ## Updating
 

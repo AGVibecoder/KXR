@@ -17,6 +17,19 @@ function Read-TestProfile {
 $s=[Activator]::CreateInstance($store,[object[]]@($dir.ToString()))
 $s.Load(2560,1080)
 if($s.Get('resolution') -ne '2560x1080'){throw 'Ultrawide detection failed'}
+if(!$s.RecommendedActive() -or $s.Get('upscaler') -ne 'fsr41' -or $s.ReadGameValues()['reflection_quality'] -ne 'ultra'){throw 'A new install does not start on Recommended'}
+# Settings from before stay as they are: the launcher's own, or the game's in a folder without them.
+foreach($old in 'launcher-settings.ini','data\7952987A\settings.ini'){
+    $kept=Join-Path ([IO.Path]::GetTempPath()) ('KXR-test-'+[guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path "$kept\data\7952987A" -Force | Out-Null
+    [IO.File]::WriteAllText("$kept\$old",$(if($old -like 'data*'){"reflection_quality = low`r`n"}else{"upscaler = off`r`nstrict_shaders = 0`r`n"}))
+    $o=[Activator]::CreateInstance($store,[object[]]@($kept.ToString())); $o.Load(2560,1080)
+    if($o.RecommendedActive()){throw "Recommended replaced the settings in $old"}
+    if($old -like 'data*'){if($o.ReadGameValues()['reflection_quality'] -ne 'low'){throw 'The game settings changed'}}
+    elseif($o.Get('upscaler') -ne 'off' -or $o.Get('strict_shaders') -ne '0'){throw 'The launcher settings changed'}
+    Remove-Item -LiteralPath $kept -Recurse -Force
+}
+'PASS new installs start on Recommended, older settings are kept'
 $s.Set('resolution','1920x1080')
 $s.Set('resolution','2560x1080')
 $s.Save()
