@@ -1989,16 +1989,10 @@ fn amd_glass_left_out(shaders: &[Arc<Shader>]) -> bool {
     is_amd && shaders.iter().any(|s| s.hash.eq_ignore_ascii_case(AMD_GLASS_PREPASS))
 }
 
-/// `LARP_POWER_LINES`: `0` or `off` leaves the power poles and distant power lines out, on
-/// every card; unset or any other value draws them (`super::host::power_lines`).
-fn power_lines_off(value: Option<&str>) -> bool {
-    value.map(str::trim).is_some_and(|v| v == "0" || v.eq_ignore_ascii_case("off"))
-}
-
+/// `LARP_POWER_LINES=0` leaves the power poles and distant power lines out, on every card.
 fn power_lines_left_out(shaders: &[Arc<Shader>]) -> bool {
-    static OFF: OnceLock<bool> = OnceLock::new();
-    *OFF.get_or_init(|| power_lines_off(std::env::var("LARP_POWER_LINES").ok().as_deref()))
-        && super::host::power_lines(shaders)
+    use super::host::{PowerLines, power_lines};
+    PowerLines::asked() == PowerLines::Off && power_lines(shaders)
 }
 
 fn left_out(shaders: &[Arc<Shader>]) -> Option<&'static str> {
@@ -2657,12 +2651,14 @@ mod tests {
         let lines = [shader("mesh", "38ad582f523fd7cf"), shader("pixel", "d42a2d8a9d2c954a")];
         assert!(super::super::host::power_lines(&lines));
         assert!(!super::super::host::power_lines(&[shader("mesh", "4e12d1e7c112dfc2"), lines[1].clone()]));
+        use super::super::host::PowerLines;
         for off in ["0", " 0 ", "off", "OFF"] {
-            assert!(power_lines_off(Some(off)), "{off:?}");
+            assert_eq!(PowerLines::read(Some(off)), PowerLines::Off, "{off:?}");
         }
-        for on in [None, Some(""), Some("1"), Some("on")] {
-            assert!(!power_lines_off(on), "{on:?}");
+        for thin in [None, Some(""), Some("1"), Some("on"), Some("thin")] {
+            assert_eq!(PowerLines::read(thin), PowerLines::Thin, "{thin:?}");
         }
+        assert_eq!(PowerLines::read(Some(" Full ")), PowerLines::Full);
     }
 
     /// What worker `worker` pops, by its shaders' names.

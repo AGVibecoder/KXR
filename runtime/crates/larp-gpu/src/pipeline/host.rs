@@ -537,6 +537,8 @@ pub(crate) struct HostPipeline {
     /// A quad mask variant (`super::quad_pipeline`) of a title pipeline with
     /// no pixel stage, which it was given (`super::quad_mask_stage`).
     pub(crate) quad_stage: bool,
+    /// Its mesh dispatches each wait for the one before (`crate::barriers::drain_mesh`).
+    pub(crate) drained: bool,
     /// What the card's time spent in it goes under (`crate::cardzones::pipeline`): made at its
     /// first mark and kept for the run.
     pub(crate) card_name: std::sync::OnceLock<&'static str>,
@@ -824,6 +826,7 @@ impl HostPipeline {
                 samples: 1,
                 sample_mask: u32::MAX,
                 quad_stage: false,
+                drained: false,
                 card_name: std::sync::OnceLock::new(),
             });
         }
@@ -863,8 +866,9 @@ impl HostPipeline {
         let sample_mask = if quad { u32::MAX } else { g.sample_mask };
         let state = if quad { format!("{} quad mask", g.describe()) } else { g.describe() };
         if mesh.is_some() {
-            let (raster, state) =
-                mesh_rasterizer(&g.rasterizer, state, power_lines(shaders), larp_shader::emit::host_rdna3());
+            let careful = power_lines(shaders) && larp_shader::emit::host_rdna3();
+            let drained = careful && PowerLines::asked() == PowerLines::Full;
+            let (raster, state) = mesh_rasterizer(&g.rasterizer, state, careful && !drained);
             if raster != g.rasterizer {
                 tracing::info!(?shaders, quad, "host mesh pipeline: power lines drawn without conservative raster (RX 7000)");
             }
@@ -907,6 +911,7 @@ impl HostPipeline {
                 samples: g.samples.Count.max(1),
                 sample_mask: g.sample_mask,
                 quad_stage: quad_stage.is_some(),
+                drained,
                 card_name: std::sync::OnceLock::new(),
             });
         }
@@ -1038,6 +1043,7 @@ impl HostPipeline {
             samples: g.samples.Count.max(1),
             sample_mask: g.sample_mask,
             quad_stage: quad_stage.is_some(),
+            drained: false,
             card_name: std::sync::OnceLock::new(),
             state: {
                 let (d, r, b) = (&g.depth, &g.rasterizer, &g.blend.RenderTarget[0]);
@@ -1213,22 +1219,45 @@ pub(super) fn power_lines(shaders: &[Arc<Shader>]) -> bool {
     shaders.iter().any(|s| s.hash == POWER_LINES)
 }
 
+/// How the power poles and distant power lines are drawn (`LARP_POWER_LINES`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum PowerLines {
+    /// `0` or `off`: not at all, on every card.
+    Off,
+    /// `thin`, unset or any other value: RX 7000 cards draw them without conservative
+    /// rasterization ([`mesh_rasterizer`]). Lines thinner than a pixel break up in motion.
+    Thin,
+    /// `full`: as the title does; on RX 7000 cards each of their draws waits for the one
+    /// before ([`HostPipeline::drained`]).
+    Full,
+}
+
+impl PowerLines {
+    pub(super) fn read(value: Option<&str>) -> Self {
+        match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+            Some("0" | "off") => Self::Off,
+            Some("full") => Self::Full,
+            _ => Self::Thin,
+        }
+    }
+
+    pub(super) fn asked() -> Self {
+        static ASKED: std::sync::OnceLock<PowerLines> = std::sync::OnceLock::new();
+        *ASKED.get_or_init(|| Self::read(std::env::var("LARP_POWER_LINES").ok().as_deref()))
+    }
+}
+
 /// The rasterizer state a mesh pipeline is made with, and its state's text for its blob's name.
 ///
-/// The power lines, drawn with conservative rasterization, hang RX 7000 cards (RDNA 3): there
-/// they are drawn without it, which makes distant lines very slightly thinner. Every other
-/// pipeline, and every other card, keeps the title's state. The text says so too: a blob of
-/// the pipeline made with the title's state is never found under this name.
+/// The power lines, drawn with conservative rasterization, hang RX 7000 cards (RDNA 3): with
+/// `thin` they are drawn without it, which makes distant lines very slightly thinner. Every
+/// other pipeline keeps the title's state. The text says so too: a blob of the pipeline made
+/// with the title's state is never found under this name.
 ///
 /// Found by CuriousDominick (rdna3-hang-fix, Victory Bogdy); as in Sauce 1.5.0
 /// (GPL-3.0-or-later), which does it for every mesh pipeline.
-fn mesh_rasterizer(
-    raster: &D3D12_RASTERIZER_DESC,
-    state: String,
-    power_lines: bool,
-    rdna3: bool,
-) -> (D3D12_RASTERIZER_DESC, String) {
-    if !(power_lines && rdna3) || raster.ConservativeRaster == D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF {
+fn mesh_rasterizer(raster: &D3D12_RASTERIZER_DESC, state: String, thin: bool) -> (D3D12_RASTERIZER_DESC, String) {
+    if !thin || raster.ConservativeRaster == D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF {
         return (*raster, state);
     }
     let host = D3D12_RASTERIZER_DESC { ConservativeRaster: D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF, ..*raster };
@@ -1499,29 +1528,27 @@ mod power_line_tests {
     }
 
     #[test]
-    fn rx_7000_draws_the_power_lines_without_conservative_raster() {
+    fn thin_power_lines_are_drawn_without_conservative_raster() {
         let title = conservative();
-        let (host, _) = mesh_rasterizer(&title, state(title), true, true);
+        let (host, _) = mesh_rasterizer(&title, state(title), true);
         // That field alone changes.
         assert_eq!(host.ConservativeRaster, D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF);
         assert_eq!(D3D12_RASTERIZER_DESC { ConservativeRaster: title.ConservativeRaster, ..host }, title);
     }
 
     #[test]
-    fn other_pipelines_and_other_cards_keep_the_titles_state() {
+    fn every_other_pipeline_keeps_the_titles_state() {
         let title = conservative();
-        for (lines, rdna3) in [(false, true), (true, false), (false, false)] {
-            assert_eq!(mesh_rasterizer(&title, state(title), lines, rdna3), (title, state(title)));
-        }
+        assert_eq!(mesh_rasterizer(&title, state(title), false), (title, state(title)));
         let plain = GraphicsState::default().rasterizer;
-        assert_eq!(mesh_rasterizer(&plain, state(plain), true, true), (plain, state(plain)));
+        assert_eq!(mesh_rasterizer(&plain, state(plain), true), (plain, state(plain)));
     }
 
     #[test]
     fn a_blob_of_the_titles_state_is_not_found_for_the_changed_pipeline() {
         let name = |state: &str| super::super::blobs::name("mesh triangles", b"root", &[b"ms", b"ps"], state);
         let title = conservative();
-        let (_, changed) = mesh_rasterizer(&title, state(title), true, true);
+        let (_, changed) = mesh_rasterizer(&title, state(title), true);
         assert_ne!(name(&changed), name(&state(title)));
     }
 }

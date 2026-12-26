@@ -1216,6 +1216,23 @@ pub(crate) fn wait(list: &HostList, wait: Wait) {
     record(&list.list7, &[wait.global()], &[]);
 }
 
+/// Waits for the mesh and pixel stages before the next mesh dispatch: the stages before the
+/// rasterizer (the mesh stage is of these) and the pixel stage, waited for and held back.
+/// Unordered access on both sides: a write after a write, which waits whatever a driver
+/// makes of reads, and no target's access, whose caches would be written back each time.
+const DRAIN_MESH: Global = Global {
+    sync: [SYNC_VERTEX_SHADING | SYNC_PIXEL_SHADING; 2],
+    access: [ACCESS_UNORDERED_ACCESS; 2],
+};
+
+/// Records [`DRAIN_MESH`] into `list`, right before a mesh dispatch: the power lines at full
+/// thickness hang RX 7000 cards with more than one of their dispatches in flight. By
+/// BoogieWoogie23 (larp-amd #1447), as in Sauce 1.7.5 (`meshdrain.rs`, GPL-3.0-or-later).
+pub(crate) fn drain_mesh(list: &HostList) {
+    list.noted_barrier();
+    record(&list.list7, &[DRAIN_MESH], &[]);
+}
+
 /// One `Barrier` call of the global barriers `globals` and the texture
 /// barriers `textures` (not both empty), a group of each kind there is.
 fn record(list7: &ID3D12GraphicsCommandList7, globals: &[Global], textures: &[Texture]) {
@@ -1896,5 +1913,23 @@ mod kxr37_tests {
             assert_eq!(r.kept.len(), 1);
             assert_eq!(r.kept[0].access, b.access);
         }
+    }
+}
+
+#[cfg(test)]
+mod drain_tests {
+    /// The barrier on a real list: taken by the runtime, and the list runs.
+    #[test]
+    #[ignore = "requires a hardware D3D12 adapter with enhanced barriers; run in isolation"]
+    fn the_mesh_drain_is_taken_on_hardware() {
+        let host = crate::host::host().expect("D3D12 host with enhanced barriers");
+        let list = host.new_list().unwrap();
+        for _ in 0..100 {
+            super::drain_mesh(&list);
+        }
+        list.close();
+        host.execute(&[&list]);
+        // SAFETY: a live device.
+        unsafe { host.device.GetDeviceRemovedReason() }.unwrap();
     }
 }

@@ -5455,6 +5455,9 @@ impl State {
                     let cells = self.cells_before(list);
                     #[cfg(feature = "diagnostics")]
                     let recorded = self.record_before(list, false, || format!("mesh {x}"));
+                    if crate::pipeline::host_pipeline(self.pipeline as This).is_some_and(|p| p.drained) {
+                        crate::barriers::drain_mesh(list);
+                    }
                     // SAFETY: an open list with everything set.
                     let run = || unsafe { l6.DispatchMesh(x, 1, 1) };
                     #[cfg(feature = "census")]
