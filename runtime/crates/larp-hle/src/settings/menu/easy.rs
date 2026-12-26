@@ -195,7 +195,7 @@ impl Easy {
                         if opti_runtime() { "Next launch" } else { "Live with MVFG, FSR or XeSS" }
                     } else if row.key == "mvfg_strength" {
                         "Live with MVFG"
-                    } else if row.key == "saturation" {
+                    } else if matches!(row.key.as_str(), "saturation" | "film_grain") {
                         "Live"
                     } else if row.target.contains('=') {
                         "Multiple settings"
@@ -383,6 +383,14 @@ impl Easy {
         let adjusted = self.resolve(&key, &mut delta);
         let mut changes = self.changes.clone();
         let mut file = file::File::parse(&s.file.text());
+        let switches = s.path.with_file_name("kxr-switches.tsv");
+        let mut kept: Vec<[String; 3]> = std::fs::read_to_string(&switches)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| l.split('\t').map(String::from).collect::<Vec<_>>().try_into().ok())
+            .collect();
+        let mut remembered = false;
+        let mut restored = false;
         for (k, requested) in &delta {
             let row = self
                 .pages
@@ -394,9 +402,40 @@ impl Easy {
                 changes.insert(k.clone(), requested.clone());
                 continue;
             }
+            // A grouped switch keeps the player's own values while it is on, and puts them
+            // back when it goes off. The launcher uses the same file (Store.cs).
+            let mut own: Vec<[String; 3]> = Vec::new();
+            if row.target.contains('=') {
+                let group: Vec<_> = row.target.split(',').filter_map(|p| p.split_once('=')).collect();
+                let now = |field: &str| {
+                    file.entries()
+                        .filter(|e| e.key == field)
+                        .last()
+                        .map_or("default", |e| e.value)
+                        .to_owned()
+                };
+                let on = group.iter().all(|(f, v)| now(f).eq_ignore_ascii_case(v));
+                if on == (requested == "1") {
+                    continue;
+                }
+                own = kept.iter().filter(|r| r[0] == *k).cloned().collect();
+                kept.retain(|r| r[0] != *k);
+                if on {
+                    restored = true;
+                } else {
+                    kept.extend(group.iter().map(|(f, _)| [k.clone(), f.to_string(), now(f)]));
+                    remembered = true;
+                }
+            }
             for item in row.target.split(',') {
                 let (field, v) = match item.split_once('=') {
-                    Some((k, on)) => (k, if requested == "1" { on } else { "@default" }),
+                    Some((k, on)) if requested == "1" => (k, on),
+                    Some((k, _)) => (
+                        k,
+                        own.iter()
+                            .rfind(|r| r[1] == k && pick(s, k, &r[2]).is_some())
+                            .map_or("@default", |r| r[2].as_str()),
+                    ),
                     None => (item, requested.as_str()),
                 };
                 let (index, to) = pick(s, field, v).ok_or("Unsupported value for this build.")?;
@@ -410,9 +449,16 @@ impl Easy {
             }
         }
         let ini_edits = edits.len();
+        let kept: String = kept.iter().map(|r| r.join("\t") + "\n").collect();
+        if remembered {
+            save(&switches, &kept).map_err(|_| "Could not save. Check the data folder.")?;
+        }
         if ini_edits > 0 {
             save(&s.path, &file.text())
                 .map_err(|_| "Could not save settings.ini. Check the data folder.")?;
+        }
+        if restored && !remembered {
+            let _ = save(&switches, &kept);
         }
         if changes != self.changes {
             let mut text = String::from("KXR-F10-1\n");
@@ -489,6 +535,7 @@ impl Easy {
                     }
                     "mvfg_target" | "mvfg_strength" => larp_gpu::mvfg_target::edit(field, v),
                     "saturation" => larp_gpu::planes::set_saturation(v),
+                    "film_grain" => larp_gpu::planes::set_grain(v),
                     _ => false,
                 };
                 live |= applied && field == &key;
@@ -638,6 +685,16 @@ mod tests {
                 assert_eq!(menu.changes[key], value);
             }
         }
+        let page = menu.page;
+        menu.page = menu.pages.iter().position(|p| p.1.iter().any(|r| r.key == "film_grain")).unwrap();
+        menu.row = menu.pages[menu.page].1.iter().position(|r| r.key == "film_grain").unwrap();
+        for value in ["medium", "off", "strong"] {
+            let msg = menu.commit(&mut s, value.into()).unwrap();
+            assert!(!msg.contains("Restart"), "film_grain: {msg}");
+        }
+        assert!(std::fs::read_to_string(root.join("kxr-f10.ini")).unwrap().contains("film_grain\tstrong"));
+        menu.commit(&mut s, "off".into()).unwrap();
+        menu.page = page;
         let saved = std::fs::read_to_string(root.join("kxr-f10.ini")).unwrap();
         assert!(saved.contains("mvfg_target\t75") && saved.contains("mvfg_strength\t1")
             && saved.contains("saturation\t1.20"));
@@ -701,6 +758,21 @@ mod tests {
             .iter()
             .position(|r| r.key == "light_rt")
             .unwrap();
+        // Lighter ray tracing on and off again leaves the player's own values.
+        let lights = |s: &State| {
+            ["reflection_quality", "rt_local_shadows", "rt_lod_light_shadows", "rt_dynamic_shadows", "volumetrics_quality"]
+                .map(|k| s.file.entries().filter(|e| e.key == k).last().map_or("default", |e| e.value).to_owned())
+        };
+        let own = lights(&s);
+        assert_eq!(own[0], "low");
+        for _ in 0..2 {
+            menu.commit(&mut s, "1".into()).unwrap();
+            assert_eq!(lights(&s), ["low", "low", "off", "off", "low"]);
+            assert!(std::fs::read_to_string(root.join("kxr-switches.tsv")).unwrap()
+                .contains("light_rt\treflection_quality\tlow"));
+            menu.commit(&mut s, "0".into()).unwrap();
+            assert_eq!(lights(&s), own);
+        }
         menu.commit(&mut s, "1".into()).unwrap();
         assert!(
             std::fs::read_to_string(&s.path)

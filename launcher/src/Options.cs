@@ -14,7 +14,11 @@ namespace KestrelLauncher
         public const string RuntimeHash = "4ADD9DE921E01350302F6E757DB444A63160030F023F5F34D3DCC3986815D970";
         public const string TitleExe = "game_scarlett_master.exe";
         public const string Repo = "AGVibecoder/KXR";
-        public const string Version = "v1.8.4";
+        public const string Version = "v1.8.5";
+        // Where updates come from when GitHub cannot be reached, and the key that signs those.
+        public const string MirrorHost = "git.gtahub.st";
+        public const string MirrorRepo = "chiefkeef/KXR";
+        public const string UpdateKey = "<RSAKeyValue><Modulus>yvvP5PWXAqGioTvoeS8JHzWqEWITQPbYh4WM8oy54FQtf5mza5P3wKNXRinq79jkAtxqoPqkGbZedG83U2MeslWjW5Rg0OJ3oyTjpMo7XL4/kUnpdt3hN2iJmqYiM69UXKZzZTdqH5IuoDT/GsKwzkXDP6XcO2eqdt1GDZEmJpKfV7QwEtqeQFnbjsPdIxCjBEJ/nbaZzLu6bK0IbhCdJPsEwrBa0WU70pLTRZWRuStMkxY6HXvvgEXXOCiO0F9d/qi1cHLL+n9qHp7YtXoIySJK1O+740DLiijXajbM5JelZtunY+deBfmPzy3A9n9qgMlO0bO0OIQM13SedjG3L+v9giD4jPdHhAKZ3jwZa59RE6bf8iRxPlI9qlC6ggi8Smkh4s54iKjhTFcmM/hZtkssEd1UNRzl/14/WOeUByEGy6PkquDc46paDdlhKJ/bpNyA1B1W+VPei2ODP5d00mXLVxeqx8dNUTYgf0tR2UKHw5YKNxgSli4X5B+N+fiV</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";
 
     }
     internal enum Kind { Choice, Toggle, Text, Folder }
@@ -194,6 +198,9 @@ namespace KestrelLauncher
             AddEngineQuality("texture_quality", "Texture quality (experimental)", "The game accepts this value. A visual effect has not been confirmed. Use Texture detail for streaming resolution.");
             Add("saturation", "Saturation", Kind.Choice, InGame, "Adjust colour intensity in SDR and HDR10. 1.00 keeps the original colours, and every preset uses it. Unavailable in the separate OptiScaler runtime.",
                 G(), C("0.75"), C("0.85"), C("0.95"), C("1.00"), C("1.10"), C("1.20"), C("1.30"), C("1.40"));
+            Add("film_grain", "Film grain", Kind.Choice, "off",
+                "Adds fine moving grain over the picture, like a film camera. Strongest in the middle tones, none in black. Applies at once in F10. Every preset turns it off. Unavailable in the separate OptiScaler runtime.",
+                C("Off", "off"), C("Light", "light"), C("Medium", "medium"), C("Strong", "strong"));
             Add("vignette", "Vignetting", Kind.Choice, InGame,
                 "Darkens the edges of the picture. Off removes the final vignette. Changes apply on the next launch.",
                 G(), C("On", "on"), C("Off", "off"));
@@ -230,8 +237,6 @@ namespace KestrelLauncher
             Add("reflection_water", "Water reflections", Kind.Choice, "auto",
                 "Reflection resolution for water and pools. Auto and Half use half the render width and height. Full uses the render resolution, costs more GPU time and needs Global illumination on High. Restart the game to apply.",
                 C("Auto", "auto"), C("Half", "half"), C("Full", "full"));
-            Toggle("reflection_denoiser", "Smoother reflections (experimental)", false,
-                "KXR's own last cleaning step for ray-traced reflections. Made for less grain on wet roads, metal and other rough surfaces, but in our tests so far we could not see a difference. Mirrors and clear glass do not change. May cost a little GPU time. Needs Ray tracing. Restart the game to apply.");
             Add("gi_quality", "Global illumination", Kind.Choice, "high", "High is the highest level KXR offers, because Ultra causes lighting artifacts. Medium is the console's own level and traces reflections differently.",
                 C("Medium", "medium"), C("High", "high"));
             Add("volumetrics_quality", "Volumetrics quality", Kind.Choice, InGame, "Quality of volumetric fog and light shafts (saved to settings.ini).",

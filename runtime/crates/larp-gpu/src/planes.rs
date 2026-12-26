@@ -40,6 +40,8 @@ cbuffer Params : register(b0) {
     float paper_white_nits;
     uint flags;
     float saturation_mul;
+    float grain;
+    uint turn;
 };
 struct Corner {
     float4 at : SV_Position;
@@ -61,6 +63,22 @@ float3 linear_to_pq(float3 nits) {
     float3 y = saturate(nits / 10000.0);
     float3 p = pow(y, 0.1593017578125);
     return pow((0.8359375 + 18.8515625 * p) / (1.0 + 18.6875 * p), 78.84375);
+}
+// -1 to 1, another for each pixel and turn.
+float speck(int2 at) {
+    uint v = (uint(at.x) * 1664525u + uint(at.y) * 22695477u) ^ (turn * 2654435769u);
+    v = v * 747796405u + 2891336453u;
+    v = ((v >> ((v >> 28) + 4u)) ^ v) * 277803737u;
+    v = (v >> 22) ^ v;
+    return float(v >> 8) / 8388607.5 - 1.0;
+}
+// Grey grain a little softer than a pixel, of deviation 1.
+float grains(int2 at) {
+    float sum = 0.0;
+    [unroll] for (int y = -1; y <= 1; y++)
+        [unroll] for (int x = -1; x <= 1; x++)
+            sum += speck(at + int2(x, y)) * float((2 - abs(x)) * (2 - abs(y)));
+    return sum / (6.0 * 0.57735);
 }
 float4 texel(Corner c) : SV_Target {
     float4 col = plane.Sample(stretch, c.uv);
@@ -85,6 +103,15 @@ float4 texel(Corner c) : SV_Target {
             float y = dot(lin, float3(0.2126, 0.7152, 0.0722));
             col.rgb = pow(saturate(lerp(y.xxx, lin, saturation_mul)), 1.0 / 2.2);
         }
+    }
+    if (grain > 0.0) {
+        // Most in the middle tones, none in black. (The HDR10 curve spreads the same light over
+        // about half as much of its range.)
+        float l = saturate(dot(col.rgb, float3(0.2126, 0.7152, 0.0722)));
+        float hdr = float(flags & 1u);
+        float mid = saturate(l * (1.0 + hdr * 0.7));
+        float much = lerp(0.35, 1.0, saturate(4.0 * mid * (1.0 - mid))) * smoothstep(0.0, 0.08, l);
+        col.rgb = saturate(col.rgb + grains(int2(c.at.xy)) * grain * much * (1.0 - 0.5 * hdr));
     }
     return col;
 }
@@ -130,9 +157,52 @@ fn saturation_bounds_and_reset() {
     }
 }
 
+/// The deviation of the film grain by its name, of a picture from 0 to 1; 0 is off.
+fn parse_grain(v: &str) -> Option<f32> {
+    Some(match v.trim() {
+        "off" | "@default" => 0.0,
+        "light" => 0.018,
+        "medium" => 0.032,
+        "strong" => 0.05,
+        _ => return None,
+    })
+}
+
+fn grain_bits() -> &'static AtomicU32 {
+    static VALUE: OnceLock<AtomicU32> = OnceLock::new();
+    VALUE.get_or_init(|| AtomicU32::new(std::env::var("LARP_FILM_GRAIN").ok()
+        .and_then(|v| parse_grain(&v)).unwrap_or(0.0).to_bits()))
+}
+
+/// Film grain over the finished picture: `off`, `light`, `medium` or `strong`.
+pub fn set_grain(v: &str) -> bool {
+    let Some(value) = parse_grain(v) else { return false; };
+    grain_bits().store(value.to_bits(), Ordering::Relaxed);
+    true
+}
+
+#[test]
+fn grain_has_three_strengths_and_off() {
+    let all = ["off", "light", "medium", "strong"].map(|v| parse_grain(v).unwrap());
+    assert_eq!(all[0], 0.0);
+    assert!(all.is_sorted_by(|a, b| a < b));
+    assert_eq!(parse_grain("@default"), Some(0.0));
+    for v in ["", "1", "high"] {
+        assert_eq!(parse_grain(v), None);
+    }
+}
+
+#[test]
+fn the_shaders_compile() {
+    use windows::core::s;
+    crate::host::compile(SOURCE, s!("corner"), s!("vs_5_1")).unwrap();
+    crate::host::compile(SOURCE, s!("texel"), s!("ps_5_1")).unwrap();
+}
+
 /// Any picture adjustment requires compositing instead of a raw copy.
 pub(crate) fn exposure_active() -> bool {
     exposure_ev().abs() > 1e-4 || saturation_bits().load(Ordering::Relaxed) != 1.0f32.to_bits()
+        || grain_bits().load(Ordering::Relaxed) != 0
 }
 
 /// Status string for the F10 settings menu.
@@ -205,7 +275,7 @@ impl Pass {
                     Constants: D3D12_ROOT_CONSTANTS {
                         ShaderRegister: 0,
                         RegisterSpace: 0,
-                        Num32BitValues: 4,
+                        Num32BitValues: 6,
                     },
                 },
                 ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
@@ -434,7 +504,11 @@ pub(crate) fn record(
             0
         };
         let sat = if blend { 1.0f32.to_bits() } else { saturation_bits().load(Ordering::Relaxed) };
-        let constants = [exposure_mul.to_bits(), paper_white.to_bits(), flags, sat];
+        // Another grain in each picture; none over the interface's own plane.
+        static TURN: AtomicU32 = AtomicU32::new(0);
+        let grain = if blend { 0 } else { grain_bits().load(Ordering::Relaxed) };
+        let turn = TURN.fetch_add(1, Ordering::Relaxed);
+        let constants = [exposure_mul.to_bits(), paper_white.to_bits(), flags, sat, grain, turn];
         list.SetGraphicsRoot32BitConstants(1, constants.len() as u32, constants.as_ptr().cast(), 0);
         let window_viewport = aspect_viewport(size);
         let mut vp = window_viewport.unwrap_or(D3D12_VIEWPORT {

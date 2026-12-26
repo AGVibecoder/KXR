@@ -49,7 +49,7 @@ From a checkout with restored components and no existing stage directory, run th
 ./build.ps1 -Compiler 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 ~~~
 
-The outputs are dist/KXR-1.8.4-Setup.exe and dist/KXR-1.8.4-Portable.zip. The build hashes the runtime, groups identical binaries by digest, and embeds a fixed map of their required paths in the launcher. Inno Setup installs all paths. The portable ZIP needs one copy of each binary. Opening the portable launcher checks and copies missing duplicates locally. Keep KXR-Portable.txt in place.
+The outputs are dist/KXR-1.8.5-Setup.exe and dist/KXR-1.8.5-Portable.zip. The build hashes the runtime, groups identical binaries by digest, and embeds a fixed map of their required paths in the launcher. Inno Setup installs all paths. The portable ZIP needs one copy of each binary. Opening the portable launcher checks and copies missing duplicates locally. Keep KXR-Portable.txt in place.
 
 To test a fresh install or extracted ZIP, run the following against a clean copy before opening it. This verifies all files and prepares the portable duplicates.
 
@@ -69,5 +69,14 @@ powershell.exe -NoProfile -File ./tests/update.ps1 -Build ./stage
 ~~~
 
 For a stable release tagged **vX.Y** or **vX.Y.Z**, upload **KXR-X.Y-Setup.exe** or **KXR-X.Y.Z-Setup.exe** to the matching GitHub release before marking it Latest. KXR requires the exact package name, repository URL, byte count and SHA-256 digest. The installer must keep support for the relaunch and launcher mutex arguments and detect the portable marker.
+
+When GitHub cannot be reached, the launcher looks at the copy of this repository on GTAHub (**MirrorRepo** in launcher/src/Options.cs). It takes an installer from there only with **KXR-X.Y.Z-update.txt** beside it in the same release: name, version, size and SHA-256 digest, signed with a private key that is not in this repository. A build of your own needs its own key and its public half in **UpdateKey**.
+
+~~~powershell
+powershell.exe -NoProfile -File ./installer/sign-update.ps1 -Key 'C:\keys\update-key.xml' -NewKey
+powershell.exe -NoProfile -File ./installer/sign-update.ps1 -Key 'C:\keys\update-key.xml' -Setup ./dist/KXR-1.8.5-Setup.exe
+powershell.exe -NoProfile -File ./tests/mirror.ps1 -Build ./stage
+powershell.exe -NoProfile -File ./tests/repair.ps1 -Build ./stage
+~~~
 
 Before publishing, check an upgrade in a disposable copy. Confirm the launcher closes, setup finishes and KXR reopens with the new version. Verify the update leaves the game path, presets, saves and caches in place and preserves portable mode.

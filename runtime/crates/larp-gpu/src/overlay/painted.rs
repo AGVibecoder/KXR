@@ -386,7 +386,7 @@ pub fn write_pictures(dir: &std::path::Path) {
         pools: vec![
             ("streamed", 4 * G + G / 10, [86, 156, 255]),
             ("textures", 2 * G + 6 * G / 10, [255, 146, 72]),
-            ("title copies", G + 9 * G / 10, paint::ACCENT),
+            ("title copies", G + 9 * G / 10, [36, 201, 157]),
             ("geometry", 9 * G / 10, [184, 124, 255]),
             ("ray tracing", 6 * G / 10, [255, 98, 124]),
             ("no pool", 6 * G / 10, [84, 92, 110]),

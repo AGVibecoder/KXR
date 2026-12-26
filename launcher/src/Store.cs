@@ -102,7 +102,8 @@ namespace KestrelLauncher
             else if (key == "light_rt" || key == "high_fps_detail")
             {
                 var group = key == "light_rt" ? HighFpsGameIni : HighFpsDetailGameIni;
-                UpdateGameSettingsIni(group.Select(p => new[] { p[0], value == "1" ? p[1] : "default" }).ToArray());
+                var fields = SwitchFields(key, group, value == "1");
+                if (fields.Length > 0) UpdateGameSettingsIni(fields);
                 SyncGameGraphics();
             }
             else _s[key] = value ?? "";
@@ -435,6 +436,36 @@ namespace KestrelLauncher
             catch (UnauthorizedAccessException ex) { throw new IOException("Cannot write game settings. " + ex.Message, ex); }
         }
 
+        // A grouped switch keeps the player's own values while it is on, and puts them back when it
+        // goes off. The game's F menus read and write the same file (settings/menu/easy.rs).
+        private string SwitchFile { get { return Path.Combine(DataGameDir, "kxr-switches.tsv"); } }
+
+        private string[][] SwitchFields(string key, string[][] group, bool on)
+        {
+            var now = ReadGameValues() ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (MatchesGroup(now, group) == on) return new string[0][];
+            var lines = File.Exists(SwitchFile) ? File.ReadAllLines(SwitchFile).Select(l => l.Split('\t'))
+                .Where(c => c.Length == 3).ToList() : new List<string[]>();
+            var own = lines.Where(c => c[0] == key).ToList();
+            lines.RemoveAll(c => c[0] == key);
+            string v;
+            if (on) lines.AddRange(group.Select(p => new[] { key, p[0], now.TryGetValue(p[0], out v) ? v : "default" }));
+            WriteAtomic(SwitchFile, string.Concat(lines.Select(c => string.Join("\t", c) + "\n")));
+            if (on) return group;
+            return group.Select(p => {
+                var kept = own.LastOrDefault(c => c[1] == p[0]);
+                return new[] { p[0], kept == null ? "default" : kept[2] };
+            }).ToArray();
+        }
+
+        // A preset replaces the values the switches remembered.
+        private void ForgetSwitches()
+        {
+            try { File.Delete(SwitchFile); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
         // Standalone light RT and world detail toggles.
         private static readonly string[][] HighFpsGameIni =
         {
@@ -486,7 +517,7 @@ namespace KestrelLauncher
             new[] { "upscaler_mode", "native" }, new[] { "sharpening", "1" },
             new[] { "neural_rendering", "off" },
             new[] { "frame_generator", "xess" }, new[] { "frame_generation", "2x" },
-            new[] { "mvfg_target", "off" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", "1.00" },
+            new[] { "mvfg_target", "off" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", "1.00" }, new[] { "film_grain", "off" },
             new[] { "vignette", "off" }, new[] { "depth_of_field", "on" }, new[] { "heat_haze", Opts.InGame },
             new[] { "texture_detail", Opts.InGame }, new[] { "texture_streaming_quality", "ultra" },
             new[] { "aniso_16", "1" }, new[] { "reflection_quality", "ultra" },
@@ -547,6 +578,7 @@ namespace KestrelLauncher
                     fields.Add(new[] { p[0], p[1] });
             }
             UpdateGameSettingsIni(fields.ToArray());
+            ForgetSwitches();
             foreach (var p in picture) {
                 _s[p[0]] = p[1];
                 _s.Remove("ui_f10_" + p[0]);
@@ -563,7 +595,7 @@ namespace KestrelLauncher
             new[] { "upscaler", "game" }, new[] { "upscaler_mode", Opts.InGame },
             new[] { "sharpening", "off" }, new[] { "frame_generator", Opts.Get("frame_generator").Default },
             new[] { "frame_generation", "off" },
-            new[] { "mvfg_target", "off" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", "1.00" },
+            new[] { "mvfg_target", "off" }, new[] { "mvfg_strength", "0" }, new[] { "saturation", "1.00" }, new[] { "film_grain", "off" },
             new[] { "vignette", Opts.InGame }, new[] { "depth_of_field", Opts.InGame }, new[] { "heat_haze", Opts.InGame },
             new[] { "aniso_16", "0" }, new[] { "hair_shadows", "0" },
             new[] { "texture_bias", "raw" }, new[] { "texture_detail", Opts.InGame },
@@ -587,6 +619,7 @@ namespace KestrelLauncher
                                      "frame_generator", "exposure", "texture_detail" })
                 fields.Add(new[] { k, "default" });
             UpdateGameSettingsIni(fields.ToArray());
+            ForgetSwitches();
             if (_s.Remove("ui_ingame_preset"))
                 foreach (var key in AllMenuKeys) _s.Remove("ui_f10_" + key);
             foreach (var p in ConsolePicture) _s[p[0]] = p[1];
@@ -767,6 +800,7 @@ namespace KestrelLauncher
                 ClearPresetMarks();
                 foreach (var k in AllMenuKeys) if (!Personal(k)) _s.Remove("ui_f10_" + k);
                 Apply(launcherPairs.ToArray(), gamePairs.Count > 0 ? gamePairs.ToArray() : null);
+                ForgetSwitches();
                 return null;
             }
             catch (Exception ex) { return "Could not load \"" + name + "\": " + ex.Message; }

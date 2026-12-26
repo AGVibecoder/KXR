@@ -42,6 +42,7 @@ pub(super) fn paint(s: &Snapshot, height: u32) -> Canvas {
     }
     let size = 18.0;
     let pad = 14.0;
+    let logo = 32.0;
     let gaps: Vec<f32> = parts
         .iter()
         .enumerate()
@@ -64,7 +65,10 @@ pub(super) fn paint(s: &Snapshot, height: u32) -> Canvas {
     let h = ((16.0 + 18.0) * k).ceil() as u32;
     let mut c = Canvas::new((1400.0 * k).ceil() as u32, h);
     c.k = k;
-    let mut x = pad;
+    c.logo(4.0 * k, 1.0 * k, logo * k);
+    // The name beside it, then the figures.
+    let mut x = 4.0 + logo + 4.0;
+    x += c.text(x * k, (15.5 - size * super::canvas::FIGURES * 0.62) * k, size * k, 600, ACCENT, 1.0, Align::Left, "KXR") / k + 14.0;
     for (i, (t, weight, colour)) in parts.iter().enumerate() {
         x += gaps[i];
         // (Each text's middle on the box's: the figures are drawn larger than the size asked,

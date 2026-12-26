@@ -22,7 +22,7 @@
 use super::super::panels;
 use super::canvas::{Align, Canvas, FIGURES};
 use super::paint::{
-    ACCENT, CAUSES, Cause, Frames, NO_CAUSE, O_BAD, O_DIM, O_LABEL, O_WARN, O_WHITE, Snapshot,
+    ACCENT, CAUSES, Cause, Frames, NO_CAUSE, O_BAD, O_DIM, O_LABEL, O_WARN, O_WHITE, SUNSET, Snapshot,
     cause_of, pace_colour,
 };
 use super::small::scale;
@@ -145,7 +145,7 @@ fn colour(pool: Pool) -> [u8; 3] {
     match pool {
         Pool::Streamed => [86, 156, 255],
         Pool::Textures => [255, 146, 72],
-        Pool::Copies => ACCENT,
+        Pool::Copies => [36, 201, 157],
         Pool::FedHeap => [236, 206, 76],
         Pool::Geometry => [184, 124, 255],
         Pool::RayTracing => [255, 98, 124],
@@ -390,7 +390,7 @@ fn mark(ms: f32, cause: u8, median: f32) -> Mark {
 
 // Both KXR panels use the same type, spacing, colours and output-relative size.
 fn panel_scale(height: u32) -> f32 {
-    (scale(height) * panels::scale() * 1.15).min(height as f32 / 660.0)
+    (scale(height) * panels::scale() * 1.15).min(height as f32 / 700.0)
 }
 
 pub(super) fn settings(width: u32, height: u32, card: &crate::overlay::SettingsCard) -> Canvas {
@@ -398,25 +398,26 @@ pub(super) fn settings(width: u32, height: u32, card: &crate::overlay::SettingsC
     let k = panel_scale(height).min(width as f32 / (W + 24.0));
     let other = card.other.as_ref();
     let least = if other.is_some() { 0 } else { 3 };
-    let facts = 74.0 + 29.0 * card.rows.len().max(least) as f32;
+    let facts = 90.0 + 29.0 * card.rows.len().max(least) as f32;
     let details = facts + other.map_or(0.0, |o| if o.facts.is_empty() { 0.0 } else { 6.0 + 17.0 * o.facts.len() as f32 });
     let foot = details + 14.0 * card.details.len() as f32;
     let mut canvas = Canvas::new((W * k).ceil() as u32, ((foot + 52.0) * k).ceil() as u32);
     canvas.k = k;
     let mut p = Pen { c: canvas, k };
-    p.rect(0.0, 0.0, W, 2.5, ACCENT, 1.0);
-    p.text(PAD, 25.0, 30.0, 600, O_WHITE, Align::Left, "KXR");
+    p.c.blend(0.0, 0.0, W * k, 3.0 * k, SUNSET);
+    p.c.logo((PAD - 4.0) * k, 7.0 * k, 54.0 * k);
+    let wide = p.text(PAD + 55.0, 31.0, 40.0, 600, O_WHITE, Align::Left, "KXR");
     let (heading, hotkey) = match other {
         Some(o) => (o.heading, o.key),
         None if card.advanced => ("ADVANCED", "F11"),
         None => ("SETTINGS", "F10"),
     };
-    p.text(PAD + 58.0, 31.0, 10.0, 400, O_LABEL, Align::Left, heading);
-    p.text(W - PAD, 20.0, 13.0, 600, O_WHITE, Align::Right, hotkey);
-    p.text(W - PAD, 35.0, 10.0, 400, O_LABEL, Align::Right, &card.page);
-    p.section(49.0, &card.title);
+    p.text(PAD + 63.0 + wide, 38.0, 11.0, 400, O_LABEL, Align::Left, heading);
+    p.text(W - PAD, 25.0, 15.0, 600, O_WHITE, Align::Right, hotkey);
+    p.text(W - PAD, 42.0, 10.0, 400, O_LABEL, Align::Right, &card.page);
+    p.section(65.0, &card.title);
     for (i, (name, value)) in card.rows.iter().enumerate() {
-        let top = 67.0 + i as f32 * 29.0;
+        let top = 83.0 + i as f32 * 29.0;
         let active = i == card.selected;
         let edit = active && card.editing;
         if active {
@@ -466,11 +467,15 @@ pub(super) fn settings(width: u32, height: u32, card: &crate::overlay::SettingsC
 pub(super) fn paint(top: &Snapshot, frames: &Frames, g: &Gathered) -> Canvas {
     let k = panel_scale(top.height);
     // Drawn on a tall picture, then cut to what it took.
-    let mut canvas = Canvas::new((W * k).ceil() as u32, (640.0 * k).ceil() as u32);
+    let mut canvas = Canvas::new((W * k).ceil() as u32, (680.0 * k).ceil() as u32);
     canvas.k = k;
     let mut p = Pen { c: canvas, k };
-    p.rect(0.0, 0.0, W, 2.5, ACCENT, 1.0);
-    let mut y = 8.0;
+    p.c.blend(0.0, 0.0, W * k, 3.0 * k, SUNSET);
+    p.c.logo((PAD - 3.0) * k, 6.0 * k, 38.0 * k);
+    let wide = p.text(PAD + 40.0, 24.0, 29.0, 600, O_WHITE, Align::Left, "KXR");
+    p.text(PAD + 46.0 + wide, 29.0, 9.5, 400, O_LABEL, Align::Left, "PERFORMANCE");
+    p.text(W - PAD, 24.0, 12.0, 600, O_WHITE, Align::Right, "F9");
+    let mut y = 46.0;
 
     // The head.
     let fps = if top.fps > 0.0 {
@@ -534,7 +539,7 @@ pub(super) fn paint(top: &Snapshot, frames: &Frames, g: &Gathered) -> Canvas {
     match second.and_then(|s| s.busy) {
         Some(busy) => {
             let (chip, fill, ink) = if busy >= 90.0 {
-                (Some("CARD-BOUND"), ACCENT, [8, 30, 24])
+                (Some("CARD-BOUND"), ACCENT, O_WHITE)
             } else if busy < 75.0 {
                 (Some("CARD WAITING"), O_WARN, [40, 26, 4])
             } else {

@@ -89,6 +89,41 @@ impl Canvas {
         }
     }
 
+    /// A rectangle whose colour goes from the first to the second, left to right.
+    pub fn blend(&mut self, x: f32, y: f32, w: f32, h: f32, colours: [[u8; 3]; 2]) {
+        for i in 0..w.ceil().max(0.0) as i32 {
+            let t = (i as f32 / w).min(1.0);
+            let c = std::array::from_fn(|c| (f32::from(colours[0][c]) * (1.0 - t) + f32::from(colours[1][c]) * t) as u8);
+            self.fill(x + i as f32, y, (w - i as f32).min(1.0), h, c, 1.0);
+        }
+    }
+
+    /// KXR's logo, `size` pixels wide and high.
+    pub fn logo(&mut self, x: f32, y: f32, size: f32) {
+        const N: usize = 128;
+        /// `logo.png` at half its size, straight RGBA.
+        static LOGO: &[u8; N * N * 4] = include_bytes!("logo-128.rgba");
+        let (x0, y0, n) = (x.round() as i32, y.round() as i32, size.round().max(1.0) as usize);
+        // The mean of what each pixel covers, a few places in each direction.
+        let places = (N / n + 1).max(2);
+        for py in 0..n {
+            for px in 0..n {
+                let mut sum = [0.0f32; 4];
+                for j in 0..places * places {
+                    let at = |p: usize, i: usize| (((p as f32 + (i as f32 + 0.5) / places as f32) * N as f32 / n as f32) as usize).min(N - 1);
+                    let from = &LOGO[(at(py, j / places) * N + at(px, j % places)) * 4..][..4];
+                    let a = f32::from(from[3]);
+                    (0..3).for_each(|c| sum[c] += f32::from(from[c]) * a);
+                    sum[3] += a;
+                }
+                if sum[3] > 0.0 {
+                    let c = std::array::from_fn(|c| (sum[c] / sum[3]).round() as u8);
+                    self.put(x0 + px as i32, y0 + py as i32, c, sum[3] / (255 * places * places) as f32);
+                }
+            }
+        }
+    }
+
     /// A rectangle with its corners rounded by `r` pixels.
     #[allow(clippy::too_many_arguments)]
     pub fn round_fill(

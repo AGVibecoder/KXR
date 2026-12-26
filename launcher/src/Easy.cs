@@ -46,11 +46,11 @@ namespace KestrelLauncher
                 new Advanced("hud", "HUD", "hud_placement", "hud_scale"),
                 new Advanced("upscaling", "Upscaling & frames", "upscaler", "upscaler_mode", "sharpening", "neural_rendering", "frame_generator", "frame_generation", "mvfg_target", "mvfg_strength",
                     nvidia ? "" : "antilag2", amd ? "" : "reflex", amd ? "" : "nvapi_cvv"),
-                new Advanced("picture", "Picture", "phone_exposure", "texture_detail", "texture_streaming_quality", "max_tex_upgrades", "texture_bias", "aniso_16", "saturation", "exposure", "taa", "sharpen_intensity", "vignette", "depth_of_field", "heat_haze"),
+                new Advanced("picture", "Picture", "phone_exposure", "texture_detail", "texture_streaming_quality", "max_tex_upgrades", "texture_bias", "aniso_16", "saturation", "exposure", "taa", "sharpen_intensity", "film_grain", "vignette", "depth_of_field", "heat_haze"),
                 new Advanced("rt", "Shadows & lighting", "sun_atlas", "directional_shadow_quality", "hair_shadows", "light_rt", "rt_sun_shadows", "rt_local_shadows", "rt_lod_light_shadows", "rt_dynamic_shadows", "bvh_quality", "reflection_quality", "reflection_opaque", "reflection_glass", "reflection_water", "gi_quality", "volumetrics_quality", "volumetrics_lighting", "volumetrics_full_res"),
                 new Advanced("world", "World detail", "tree_mesh_range", "high_fps_detail", "lod_scale", "small_cull", "grass", "trees", "vehicle_bias", "vehicle_hd", "vehicle_tex", "particles"),
                 engine,
-                new Advanced("experimental", "Experimental", "buffer_reuse", "reflection_denoiser", "strict_shaders", "draw_threads", "base_quality_profile", "graphics_quality_preset", "texture_quality", "desired_fps"),
+                new Advanced("experimental", "Experimental", "buffer_reuse", "strict_shaders", "draw_threads", "base_quality_profile", "graphics_quality_preset", "texture_quality", "desired_fps"),
                 new Advanced("shaders", "Shaders", "pipeline_mode", "preload_threads") { cache = true },
                 new Advanced("controls", "Controls", "ds_speaker", "ds_touchpad", "controls", "prompts", "first_person"),
                 new Advanced("launcher", "Launcher & mods", "after_launch", "check_updates", "mods_enabled")
@@ -77,7 +77,7 @@ namespace KestrelLauncher
             new[] { "Picture", "upscaler", "upscaler_mode", "sharpening", "neural_rendering", "frame_generator", "frame_generation", "mvfg_target", "mvfg_strength",
                     "saturation", "texture_detail", "texture_streaming_quality", "aniso_16" },
             new[] { "Lighting", "lighting_quality", "reflection_quality", "gi_quality", "reflection_opaque", "reflection_glass", "reflection_water", "volumetrics_quality", "volumetrics_lighting" },
-            new[] { "Camera effects", "vignette", "depth_of_field", "heat_haze", "motion_blur", "motion_blur_scale", "motion_blur_limit" },
+            new[] { "Camera effects", "film_grain", "vignette", "depth_of_field", "heat_haze", "motion_blur", "motion_blur_scale", "motion_blur_limit" },
             new[] { "Shadows & world", "directional_shadow_quality", "rt_sun_shadows", "rt_local_shadows", "light_rt", "high_fps_detail" },
             new[] { "Controls", "controls", "prompts" },
             new[] { "Launcher", "game_dir", "after_launch", "mods_enabled", "check_updates" }
@@ -115,7 +115,6 @@ namespace KestrelLauncher
                 case "draw_threads":
                 case "buffer_reuse": // read once when the game starts
                 case "strict_shaders": // the same
-                case "reflection_denoiser":
                     return false;
                 default:
                     return Opts.ByKey.ContainsKey(key) && Opts.Get(key).Choices != null
@@ -137,9 +136,10 @@ namespace KestrelLauncher
         }
         public void ApplyInGame()
         {
-            // Keep the starting choices except for the common GI default.
+            // Keep the starting choices except for the common GI default and film grain, off in every preset.
             var before = new Dictionary<string, string>(_s);
             _s["gi_quality"] = GameDefault("gi_quality");
+            _s["film_grain"] = "off";
             EnsureGlobalIllumination();
             foreach (var k in MenuKeys(MenuGpu)) _s["ui_f10_" + k] = "1";
             ClearPresetMarks();

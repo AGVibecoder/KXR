@@ -42,6 +42,7 @@ namespace KestrelLauncher
             new[] { "graphics_quality_preset", Opts.InGame },
             new[] { "texture_quality", Opts.InGame },
             new[] { "saturation", "1.00" },
+            new[] { "film_grain", "off" },
             new[] { "vignette", Opts.InGame },
             new[] { "depth_of_field", Opts.InGame },
             new[] { "heat_haze", Opts.InGame },
@@ -180,6 +181,7 @@ namespace KestrelLauncher
                 .Select(m => new[] { m[1], profile[m[0]] == Opts.InGame ? "default" : profile[m[0]] })
                 .Concat(HighFpsExtraFields).ToArray();
             UpdateGameSettingsIni(fields);
+            ForgetSwitches();
             foreach (var p in HighFpsValues) {
                 _s[p[0]] = p[1];
                 var owner = "ui_f10_" + p[0];

@@ -21,11 +21,11 @@ pub(super) struct Snapshot {
 }
 
 /// The colour of a step-to-step change of `change_ms` between pictures `step_ms` apart: the
-/// accent while the change stays within a quarter of the step, amber to six tenths, red past.
+/// white while the change stays within a quarter of the step, amber to six tenths, red past.
 pub(super) fn pace_colour(change_ms: f64, step_ms: f64) -> [u8; 3] {
     let share = if step_ms > 0.0 { change_ms / step_ms } else { 0.0 };
     if share <= 0.25 {
-        ACCENT
+        O_WHITE
     } else if share <= 0.6 {
         O_WARN
     } else {
@@ -99,13 +99,15 @@ pub(super) fn cause_of(kind: u8) -> Cause {
     }
 }
 
-// Palette (sRGB 0..255). The build's own colour, #24c99d, is every panel's accent (2026-12-18).
-pub(super) const ACCENT: [u8; 3] = [0x24, 0xc9, 0x9d];
+// Palette (sRGB 0..255), the launcher's: its orange-red is every panel's accent (2026-12-24).
+pub(super) const ACCENT: [u8; 3] = [255, 116, 66];
+/// The launcher's button, left to right: the bars' colours.
+pub(super) const SUNSET: [[u8; 3]; 2] = [[255, 144, 63], [255, 43, 123]];
 pub(super) const O_WHITE: [u8; 3] = [255, 255, 255];
-/// Labels: a light grey with a little of the accent in it.
-pub(super) const O_LABEL: [u8; 3] = [176, 204, 196];
+/// Labels: a light, slightly warm grey.
+pub(super) const O_LABEL: [u8; 3] = [202, 190, 200];
 /// Quieter text (the footer, the graph's guides).
-pub(super) const O_DIM: [u8; 3] = [128, 152, 146];
+pub(super) const O_DIM: [u8; 3] = [154, 142, 154];
 /// A figure to look at (a hitch, low free memory), and one that is wrong (refused pipelines).
-pub(super) const O_WARN: [u8; 3] = [255, 184, 77];
-pub(super) const O_BAD: [u8; 3] = [255, 99, 99];
+pub(super) const O_WARN: [u8; 3] = [255, 214, 74];
+pub(super) const O_BAD: [u8; 3] = [255, 62, 88];

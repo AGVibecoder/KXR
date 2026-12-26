@@ -96,7 +96,8 @@ Assert-Buffers $true 'turned on again'
 'PASS experimental buffer option'
 
 # The experimental shader option: off unless turned on, the same in the game and in shader compiling, kept by presets.
-foreach($pair in @(@('reflection_denoiser','LARP_REFLECTION_DENOISER'),@('strict_shaders','LARP_STRICT_SIGNATURES'))){
+foreach($gone in 'reflection_denoiser','half_light','background_loading','coarse_shading'){ if([IO.File]::ReadAllText("$PSScriptRoot\..\launcher\src\Options.cs") -match ('"'+$gone+'"')){throw "$gone is still offered"} }
+foreach($pair in ,@('strict_shaders','LARP_STRICT_SIGNATURES')){
     if($s.Get($pair[0]) -ne '0'){throw "$($pair[0]) is not off by default"}
     foreach($v in '1','0'){
         $s.Set($pair[0],$v); $s.ApplyHighFps(); $s.ApplyRecommended(); $s=Read-TestProfile
@@ -123,6 +124,19 @@ $s.Set('strict_shaders','0')
 $s=Read-TestProfile
 Assert-Strict '0' 'turned off again'
 'PASS experimental shader option'
+
+# Film grain: off unless chosen, kept by a restart, turned off by every preset, offered in the game and passed to it.
+if($s.Get('film_grain') -ne 'off' -or $launch.Invoke($null,@($s,$false))['LARP_FILM_GRAIN'] -ne 'off'){throw 'Film grain is not off by default'}
+foreach($v in 'light','medium','strong'){
+    $s.Set('film_grain',$v); $s=Read-TestProfile
+    if($s.Get('film_grain') -ne $v -or $launch.Invoke($null,@($s,$false))['LARP_FILM_GRAIN'] -ne $v){throw "Film grain $v was not kept or passed on"}
+}
+$s.WriteEasyMenu(); if((Get-Content "$dir\data\7952987A\kxr-easy.tsv" -Raw) -notmatch 'film_grain'){throw 'Film grain is not offered in the F menus'}
+foreach($name in 'ApplyHighFps','ApplyPs5Pro','ApplyConsole','ApplyInGame','ApplyRecommended'){
+    $s.Set('film_grain','strong'); [void]$s.$name(); $s=Read-TestProfile
+    if($s.Get('film_grain') -ne 'off'){throw "$name left film grain on"}
+}
+'PASS film grain, off in every preset'
 
 # Every preset leaves the colours as the game draws them.
 foreach($name in 'Recommended','High FPS','PS5 Pro','Console'){
@@ -207,6 +221,26 @@ $s.ApplyPs5Pro(); $s.ApplyRecommended()
 if($s.Ps5ProActive() -or !$s.RecommendedActive() -or $s.Get('lighting_quality') -ne 'low' -or $s.Get('bvh_quality') -ne $inGame){throw 'PS5 Pro style left settings behind'}
 $s.ApplyPs5Pro(); $s.ApplyConsole(); if($s.Ps5ProActive() -or !$s.ConsoleActive()){throw 'Console Default did not replace PS5 Pro style'}
 'PASS PS5 Pro style, FSR quality, fixed XeSS 2x, values, restart and switching'
+
+# A grouped switch puts the player's own values back when it goes off, also after a restart.
+$rt=[ordered]@{reflection_quality='ultra';rt_local_shadows='low';rt_lod_light_shadows='off';rt_dynamic_shadows='off';volumetrics_quality='default'}
+function Assert-Fields($want,$what){$f=$s.ReadGameValues(); foreach($k in $want.Keys){if($f[$k] -ne $want[$k]){throw "$k is '$($f[$k])', not '$($want[$k])': $what"}}}
+$s.ApplyRecommended(); $s.Set('lod_scale','1.5')
+foreach($round in 1,2){
+    $s.Set('light_rt','1'); $s.Set('high_fps_detail','1'); $s=Read-TestProfile
+    if($s.Get('light_rt') -ne '1' -or $s.Get('high_fps_detail') -ne '1'){throw 'The switches did not turn on'}
+    Assert-Fields @{reflection_quality='low';volumetrics_quality='low';lod_scale='0.75'} 'switches on'
+    $s.Set('light_rt','0'); $s.Set('high_fps_detail','0'); $s=Read-TestProfile
+    Assert-Fields $rt "after turning Lighter ray tracing off, round $round"
+    Assert-Fields @{lod_scale='1.5';tree_quality='default'} "after turning Lighter world detail off, round $round"
+}
+$s.Set('light_rt','0'); Assert-Fields $rt 'turned off while it was off'
+$s.Set('lod_scale',$default); if(!$s.RecommendedActive()){throw 'Recommended is not active after the switches'}
+# A preset wins over what a switch remembered.
+$s.Set('light_rt','1'); $s.ApplyHighFps(); $s.Set('light_rt','0')
+Assert-Fields @{reflection_quality='default';rt_local_shadows='default'} 'an older value came back after a preset'
+$s.ApplyRecommended(); Assert-Fields $rt 'Recommended'
+'PASS switches put your own values back'
 
 # The controller speaker: on unless turned off, kept by presets and a restart, and passed to the game.
 if($s.Get('ds_speaker') -ne '1' -or $launch.Invoke($null,@($s,$false))['LARP_DS_SPEAKER'] -ne '1'){throw 'The controller speaker is not on by default'}

@@ -5,15 +5,15 @@
 
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
-## Download 1.8.4
+## Download 1.8.5
 
-[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.8.4/KXR-1.8.4-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.8.4/KXR-1.8.4-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.8.4)
+[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.8.5/KXR-1.8.5-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.8.5/KXR-1.8.5-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.8.5)
 
-**Already on 1.4 or later?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.8.4 in the same folder, then reopens.
+**Already on 1.4 or later?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.8.5 in the same folder, then reopens.
 
-**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.8.4-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
+**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.8.5-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
 
-KXR 1.8.4 keeps the 1.3 pipeline cache format. Coming from 1.8.2 or older, it translates shaders again, so expect the first start to take longer. GPU or driver changes can still require new pipelines.
+KXR 1.8.5 keeps the 1.3 pipeline cache format. Coming from 1.8.2 or older, it translates shaders again, so expect the first start to take longer. GPU or driver changes can still require new pipelines.
 
 Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
 
@@ -56,6 +56,15 @@ Turn it on under **Settings → Picture → Neural rendering**, or in game with 
 Only the RX 7900 XTX was measured, outside the game. The RX 7700 XT column is calculated from its lower computing power and **has not been tested**. KXR itself needs 12 GB of video memory, so we do not recommend this on 8 GB cards. On every other RX 7000 card, start at 50%. If FPS drops too far or video memory runs out, turn neural rendering off.
 
 That time is added to every real frame, so FPS drops. Smaller cards are slower, and we have not tested them. The module's code is under the MIT licence in **bin/nr-dropin**. That licence does not cover the model files.
+
+## New in 1.8.5
+
+- **The F menus look like KXR now.** F9, F10 and F11 use the launcher's orange-red instead of green, with a larger KXR logo.
+- **Film grain** is a new option under **Camera effects**: Off, Light, Medium or Strong. It is off by default and in every preset, and changes at once in F10.
+- **Smoother reflections is gone from the experimental options.** We never saw a difference with it. **Corrected shaders** stays.
+- **KXR repairs its own Direct3D file.** Before every start the launcher checks it, and makes a damaged or missing one again from KXR's second copy. 1.8.4 could only switch to Windows' own Direct3D, and not when an overlay or a mod had loaded Direct3D first.
+- **Lighter ray tracing and Lighter world detail give your own values back.** Turning either switch off used to set several settings to the game's default. Now it restores what you had, in the launcher and in the F menus.
+- **A second place for updates.** When GitHub cannot be reached, **Check for updates** uses our copy on GTAHub. KXR only accepts an update from there if we signed it. [Details](RELEASE-1.8.5.md)
 
 ## New in 1.8.4 hotfix
 
@@ -281,4 +290,4 @@ Thank you to the staff and moderators of the GTA VI Modding Fluxer server for ke
 
 See the [full upstream contributor list](runtime/CREDITS.md) for additional credits.
 
-KXR is an independent community project. No game files are included. See [LICENSE](LICENSE) for the open-source code. Bundled third-party components have their own licenses.
+KXR is an independent community project and is not affiliated with Rockstar Games, Take-Two or Microsoft. No game files are included or provided. See [LICENSE](LICENSE) for the open-source code. Bundled third-party components have their own licenses.

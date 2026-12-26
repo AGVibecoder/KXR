@@ -73,7 +73,6 @@ namespace KestrelLauncher
             }
             // Experimental. Shader compiling needs it too: the shaders kept are made with it.
             env["LARP_STRICT_SIGNATURES"] = st.Get("strict_shaders") == "1" ? "1" : "0";
-            env["LARP_REFLECTION_DENOISER"] = st.Get("reflection_denoiser") == "1" ? "1" : "0";
             env["LARP_UPLOAD_POOL"] = "1";
             env["LARP_WDDM_BATCH"] = "1";
             env["KXR37_GPU_DETILE"] = "adaptive";
@@ -121,6 +120,7 @@ namespace KestrelLauncher
             env.Remove("LARP_MVFG_TARGET_FPS");
             env.Remove("LARP_MVFG_AUTO_STRENGTH");
             env.Remove("LARP_SATURATION");
+            env.Remove("LARP_FILM_GRAIN");
             // These effects are selected before rendering, including during preparation.
             env.Remove("LARP_VIGNETTE");
             env.Remove("LARP_DOF");
@@ -136,6 +136,7 @@ namespace KestrelLauncher
             }
             if (!preloadOnly && (st.Get("upscaler") != "optiscaler" || optiFsr)) {
                 if (st.Get("saturation") != Opts.InGame) env["LARP_SATURATION"] = st.Get("saturation");
+                env["LARP_FILM_GRAIN"] = st.Get("film_grain");
                 string target = st.Get("mvfg_target");
                 string generator = env["LARP_FRAME_GENERATOR"], multiplier = env["LARP_FRAME_GENERATION"];
                 if (target != "off" && (generator == null || multiplier == null)) {
@@ -231,6 +232,7 @@ namespace KestrelLauncher
             try
             {
                 VerifyRuntime(st.RuntimeExe);
+                string repaired = Portable.RepairDirect3D(st.AppDir);
                 CacheStorage.Prepare(st.AppDir);
                 if (!preloadOnly) {
                     st.ReadF10();
@@ -245,7 +247,7 @@ namespace KestrelLauncher
                 string console = st.Get("console").Contains("Series S") ? "series-s" : "series-x";
                 string args = "run \"" + Path.Combine(st.GameDir, Brand.TitleExe) + "\" --execute --console " + console + " -- -skipToIIS";
                 var header = DateTime.Now.ToString("s") + " KXR " + Brand.Version + " " + runtime + Environment.NewLine +
-                    "Cache " + env["LARP_CACHE_DIR"] + Environment.NewLine;
+                    "Cache " + env["LARP_CACHE_DIR"] + Environment.NewLine + repaired;
                 if (env["LARP_FRAME_GENERATOR"] == "xess")
                     header += "XeSS FG requested, XeLL + HUD composition, SDK pacing" + Environment.NewLine;
                 if (env.ContainsKey("LARP_MVFG_TARGET_FPS"))
