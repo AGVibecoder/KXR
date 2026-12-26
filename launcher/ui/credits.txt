@@ -15,3 +15,5 @@ Thanos Doomsday · Thanontos, TheDoc and Corn|Thanontos and TheDoc built the Doo
 cuddlyblanket|larp-frontier, shader research and the route benchmark used for performance comparisons.
 letilav0|VISE, the VI Script Extender used for benchmark routes.
 GTA VI Modding · Fluxer|Thank you to the staff and moderators of the GTA VI Modding Fluxer server for keeping a space where players, testers and developers can compare results, report bugs and help each other.
+CuriousDominick and the Victory Bogdy contributors|Found which power line pipeline froze RX 7000 cards and how to draw it safely.
+Sauce contributors|The power line fix for RX 7000 as built into a larp runtime, which KXR's version follows.

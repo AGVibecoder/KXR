@@ -863,6 +863,11 @@ impl HostPipeline {
         let sample_mask = if quad { u32::MAX } else { g.sample_mask };
         let state = if quad { format!("{} quad mask", g.describe()) } else { g.describe() };
         if mesh.is_some() {
+            let (raster, state) =
+                mesh_rasterizer(&g.rasterizer, state, power_lines(shaders), larp_shader::emit::host_rdna3());
+            if raster != g.rasterizer {
+                tracing::info!(?shaders, quad, "host mesh pipeline: power lines drawn without conservative raster (RX 7000)");
+            }
             // "triangles": the stream names its topology (`mesh_pipeline`).
             let name = super::blobs::name(
                 "mesh triangles",
@@ -873,7 +878,7 @@ impl HostPipeline {
             // Before the host compiles it: a crash in the driver's compiler
             // leaves this line without the "made" line after it.
             tracing::trace!(?shaders, "host pipeline: creating");
-            let pso = match mesh_pipeline(&host.device, &root, code(0), code(1), g, sample_mask, depth_bounds, &name) {
+            let pso = match mesh_pipeline(&host.device, &root, code(0), code(1), g, raster, sample_mask, depth_bounds, &name) {
                 Ok(pso) => pso,
                 // Its blob is on disk: not made now (`super::blobs::unless_on_disk`).
                 Err(_) if super::blobs::passed_over() => return None,
@@ -1199,6 +1204,37 @@ fn graphics_depth_bounds_pipeline(
     }
 }
 
+/// The mesh shader of the power poles and the distant power lines. Every pipeline seen with
+/// it has the pixel shader `d42a2d8a9d2c954a`; one of them has conservative raster on.
+const POWER_LINES: &str = "38ad582f523fd7cf";
+
+/// Whether `shaders` are the power lines' ([`POWER_LINES`]).
+pub(super) fn power_lines(shaders: &[Arc<Shader>]) -> bool {
+    shaders.iter().any(|s| s.hash == POWER_LINES)
+}
+
+/// The rasterizer state a mesh pipeline is made with, and its state's text for its blob's name.
+///
+/// The power lines, drawn with conservative rasterization, hang RX 7000 cards (RDNA 3): there
+/// they are drawn without it, which makes distant lines very slightly thinner. Every other
+/// pipeline, and every other card, keeps the title's state. The text says so too: a blob of
+/// the pipeline made with the title's state is never found under this name.
+///
+/// Found by CuriousDominick (rdna3-hang-fix, Victory Bogdy); as in Sauce 1.5.0
+/// (GPL-3.0-or-later), which does it for every mesh pipeline.
+fn mesh_rasterizer(
+    raster: &D3D12_RASTERIZER_DESC,
+    state: String,
+    power_lines: bool,
+    rdna3: bool,
+) -> (D3D12_RASTERIZER_DESC, String) {
+    if !(power_lines && rdna3) || raster.ConservativeRaster == D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF {
+        return (*raster, state);
+    }
+    let host = D3D12_RASTERIZER_DESC { ConservativeRaster: D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF, ..*raster };
+    (host, format!("{state} conservative raster off"))
+}
+
 /// A mesh pipeline from the title's graphics state: the pipeline-state
 /// stream form (no input layout).
 ///
@@ -1212,6 +1248,7 @@ fn mesh_pipeline(
     ms: D3D12_SHADER_BYTECODE,
     ps: D3D12_SHADER_BYTECODE,
     g: &GraphicsState,
+    raster: D3D12_RASTERIZER_DESC,
     sample_mask: u32,
     depth_bounds: bool,
     name: &str,
@@ -1238,7 +1275,7 @@ fn mesh_pipeline(
             ps: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS, ps),
             blend: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_BLEND, host_blend(&g.blend, &g.targets)),
             mask: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_SAMPLE_MASK, sample_mask),
-            raster: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER, g.rasterizer),
+            raster: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER, raster),
             depth,
             targets: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RENDER_TARGET_FORMATS, g.targets),
             dsv: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DEPTH_STENCIL_FORMAT, g.depth_format),
@@ -1257,7 +1294,7 @@ fn mesh_pipeline(
             ps: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS, ps),
             blend: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_BLEND, host_blend(&g.blend, &g.targets)),
             mask: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_SAMPLE_MASK, sample_mask),
-            raster: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER, g.rasterizer),
+            raster: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER, raster),
             depth: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DEPTH_STENCIL1, g.depth1()),
             targets: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RENDER_TARGET_FORMATS, g.targets),
             dsv: Sub(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DEPTH_STENCIL_FORMAT, g.depth_format),
@@ -1441,5 +1478,50 @@ fn root_descriptor_flags(kind: D3D12_ROOT_PARAMETER_TYPE, slot: u8) -> D3D12_ROO
             D3D12_ROOT_DESCRIPTOR_FLAG_DATA_STATIC_WHILE_SET_AT_EXECUTE
         }
         _ => D3D12_ROOT_DESCRIPTOR_FLAG_DATA_VOLATILE,
+    }
+}
+
+#[cfg(test)]
+mod power_line_tests {
+    use super::*;
+
+    fn conservative() -> D3D12_RASTERIZER_DESC {
+        D3D12_RASTERIZER_DESC {
+            CullMode: D3D12_CULL_MODE_NONE,
+            DepthBias: 3,
+            ConservativeRaster: D3D12_CONSERVATIVE_RASTERIZATION_MODE_ON,
+            ..GraphicsState::default().rasterizer
+        }
+    }
+
+    fn state(rasterizer: D3D12_RASTERIZER_DESC) -> String {
+        GraphicsState { rasterizer, ..Default::default() }.describe()
+    }
+
+    #[test]
+    fn rx_7000_draws_the_power_lines_without_conservative_raster() {
+        let title = conservative();
+        let (host, _) = mesh_rasterizer(&title, state(title), true, true);
+        // That field alone changes.
+        assert_eq!(host.ConservativeRaster, D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF);
+        assert_eq!(D3D12_RASTERIZER_DESC { ConservativeRaster: title.ConservativeRaster, ..host }, title);
+    }
+
+    #[test]
+    fn other_pipelines_and_other_cards_keep_the_titles_state() {
+        let title = conservative();
+        for (lines, rdna3) in [(false, true), (true, false), (false, false)] {
+            assert_eq!(mesh_rasterizer(&title, state(title), lines, rdna3), (title, state(title)));
+        }
+        let plain = GraphicsState::default().rasterizer;
+        assert_eq!(mesh_rasterizer(&plain, state(plain), true, true), (plain, state(plain)));
+    }
+
+    #[test]
+    fn a_blob_of_the_titles_state_is_not_found_for_the_changed_pipeline() {
+        let name = |state: &str| super::super::blobs::name("mesh triangles", b"root", &[b"ms", b"ps"], state);
+        let title = conservative();
+        let (_, changed) = mesh_rasterizer(&title, state(title), true, true);
+        assert_ne!(name(&changed), name(&state(title)));
     }
 }

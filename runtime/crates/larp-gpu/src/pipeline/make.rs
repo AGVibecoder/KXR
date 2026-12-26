@@ -1989,9 +1989,24 @@ fn amd_glass_left_out(shaders: &[Arc<Shader>]) -> bool {
     is_amd && shaders.iter().any(|s| s.hash.eq_ignore_ascii_case(AMD_GLASS_PREPASS))
 }
 
+/// `LARP_POWER_LINES`: `0` or `off` leaves the power poles and distant power lines out, on
+/// every card; unset or any other value draws them (`super::host::power_lines`).
+fn power_lines_off(value: Option<&str>) -> bool {
+    value.map(str::trim).is_some_and(|v| v == "0" || v.eq_ignore_ascii_case("off"))
+}
+
+fn power_lines_left_out(shaders: &[Arc<Shader>]) -> bool {
+    static OFF: OnceLock<bool> = OnceLock::new();
+    *OFF.get_or_init(|| power_lines_off(std::env::var("LARP_POWER_LINES").ok().as_deref()))
+        && super::host::power_lines(shaders)
+}
+
 fn left_out(shaders: &[Arc<Shader>]) -> Option<&'static str> {
     if !leave_out().is_empty() && shaders.iter().any(|s| leave_out().contains(&s.hash)) {
         return Some("named in LARP_LEAVE_OUT");
+    }
+    if power_lines_left_out(shaders) {
+        return Some("power lines (LARP_POWER_LINES=0)");
     }
     if amd_glass_left_out(shaders) {
         return Some("AMD amdxc64 breakable-glass prepass crash workaround (LARP_AMD_GLASS_PREPASS=1 keeps it)");
@@ -2635,6 +2650,19 @@ mod tests {
             quad: OnceLock::new(),
             colour_table: false,
         })
+    }
+
+    #[test]
+    fn power_lines_are_told_by_their_mesh_shader_and_left_out_only_when_asked() {
+        let lines = [shader("mesh", "38ad582f523fd7cf"), shader("pixel", "d42a2d8a9d2c954a")];
+        assert!(super::super::host::power_lines(&lines));
+        assert!(!super::super::host::power_lines(&[shader("mesh", "4e12d1e7c112dfc2"), lines[1].clone()]));
+        for off in ["0", " 0 ", "off", "OFF"] {
+            assert!(power_lines_off(Some(off)), "{off:?}");
+        }
+        for on in [None, Some(""), Some("1"), Some("on")] {
+            assert!(!power_lines_off(on), "{on:?}");
+        }
     }
 
     /// What worker `worker` pops, by its shaders' names.
