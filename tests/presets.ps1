@@ -95,11 +95,11 @@ $s=Read-TestProfile
 Assert-Buffers $true 'turned on again'
 'PASS experimental buffer option'
 
-# The experimental shader option: off unless turned on, the same in the game and in shader compiling, kept by presets.
+# The experimental shader option: on unless turned off, the same in the game and in shader compiling, kept by presets.
 foreach($gone in 'reflection_denoiser','half_light','background_loading','coarse_shading'){ if([IO.File]::ReadAllText("$PSScriptRoot\..\launcher\src\Options.cs") -match ('"'+$gone+'"')){throw "$gone is still offered"} }
 foreach($pair in ,@('strict_shaders','LARP_STRICT_SIGNATURES')){
-    if($s.Get($pair[0]) -ne '0'){throw "$($pair[0]) is not off by default"}
-    foreach($v in '1','0'){
+    if($s.Get($pair[0]) -ne '1'){throw "$($pair[0]) is not on by default"}
+    foreach($v in '0','1'){
         $s.Set($pair[0],$v); $s.ApplyHighFps(); $s.ApplyRecommended(); $s=Read-TestProfile
         if($s.Get($pair[0]) -ne $v){throw "A preset changed $($pair[0])"}
         foreach($preload in $false,$true){if($launch.Invoke($null,@($s,$preload))[$pair[1]] -ne $v){throw "$($pair[1]) is not $v"}}
@@ -110,19 +110,19 @@ function Assert-Strict($want,$what){
         if($launch.Invoke($null,@($s,$preload))['LARP_STRICT_SIGNATURES'] -ne $want){throw "LARP_STRICT_SIGNATURES is wrong: $what, compiling $preload"}
     }
 }
-if($s.Get('strict_shaders') -ne '0'){throw 'The shader option is not off by default'}
-Assert-Strict '0' 'default'
-$s.Set('strict_shaders','1')
-$s=Read-TestProfile
+if($s.Get('strict_shaders') -ne '1'){throw 'The shader option is not on'}
 Assert-Strict '1' 'turned on'
-$s.ApplyHighFps(); $s.ApplyRecommended()
-$s=Read-TestProfile
-Assert-Strict '1' 'after presets'
-$s.WriteEasyMenu()
-if((Get-Content "$dir\data\7952987A\kxr-easy.tsv" -Raw) -match 'strict_shaders'){throw 'The shader option was offered in the game, where it cannot apply'}
 $s.Set('strict_shaders','0')
 $s=Read-TestProfile
-Assert-Strict '0' 'turned off again'
+Assert-Strict '0' 'turned off'
+$s.ApplyHighFps(); $s.ApplyRecommended()
+$s=Read-TestProfile
+Assert-Strict '0' 'after presets'
+$s.WriteEasyMenu()
+if((Get-Content "$dir\data\7952987A\kxr-easy.tsv" -Raw) -match 'strict_shaders'){throw 'The shader option was offered in the game, where it cannot apply'}
+$s.Set('strict_shaders','1')
+$s=Read-TestProfile
+Assert-Strict '1' 'turned on again'
 'PASS experimental shader option'
 
 # Film grain: off unless chosen, kept by a restart, turned off by every preset, offered in the game and passed to it.

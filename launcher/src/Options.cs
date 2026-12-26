@@ -14,7 +14,7 @@ namespace KestrelLauncher
         public const string RuntimeHash = "4ADD9DE921E01350302F6E757DB444A63160030F023F5F34D3DCC3986815D970";
         public const string TitleExe = "game_scarlett_master.exe";
         public const string Repo = "AGVibecoder/KXR";
-        public const string Version = "v1.8.6";
+        public const string Version = "v1.8.7";
         // Where updates come from when GitHub cannot be reached, and the key that signs those.
         public const string MirrorHost = "git.gtahub.st";
         public const string MirrorRepo = "chiefkeef/KXR";
@@ -333,7 +333,7 @@ namespace KestrelLauncher
                 C("Automatic", "auto"), C("Always helper threads", "helpers"));
             Toggle("buffer_reuse", "Smoother driving (experimental)", true,
                 "Prepares buffers earlier and skips repeated work on ones that did not change. In our fast driving tests frame-to-frame jitter dropped by about 20%, with no FPS gain and no improvement when standing still. Restart the game to apply. Turn it off if you see flickering or missing objects.");
-            Toggle("strict_shaders", "Corrected shaders (experimental)", false,
+            Toggle("strict_shaders", "Corrected shaders (experimental)", true,
                 "Corrects how 81 of the game's shaders are described to DirectX, so they pass Microsoft's shader check. Mostly water, pedestrians, plants and the minimap. Expect no visible change or FPS gain. Should work on any graphics card but was only tested on an RX 7900 XTX. The first start after switching it takes longer.");
             Toggle("high_fps_detail", "Lighter world detail", false,
                 "Sets object and grass distance to 0.75, small object culling to 1, trees and particles to medium, vehicle bias to 0.5 and detailed cars to 1. Switching off restores game defaults for these seven values.");
