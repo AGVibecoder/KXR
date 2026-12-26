@@ -64,6 +64,8 @@ pub(crate) struct Shader {
     translated: OnceLock<Option<Translated>>,
     /// A pixel program's quad mask variant ([`Shader::quad_translated`]).
     quad: OnceLock<Option<Translated>>,
+    /// Makes the title's HDR colour table, with `LARP_RENODX=1` (`crate::renodx`).
+    pub(crate) colour_table: bool,
 }
 
 impl std::fmt::Debug for Shader {
@@ -113,6 +115,7 @@ fn shader_hashed(stage: &'static str, bytes: &[u8], full: blake3::Hash) -> Arc<S
                 container: Arc::from(bytes),
                 translated: OnceLock::new(),
                 quad: OnceLock::new(),
+                colour_table: crate::renodx::makes_table(stage, bytes),
             })
         })
         .clone()
@@ -381,6 +384,7 @@ pub(crate) fn quad_mask_stage(first: &Shader) -> Option<Arc<Shader>> {
         container: Arc::from([]),
         translated,
         quad: OnceLock::new(),
+        colour_table: false,
     }))
 }
 

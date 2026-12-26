@@ -14,7 +14,7 @@ namespace KestrelLauncher
         public const string RuntimeHash = "4ADD9DE921E01350302F6E757DB444A63160030F023F5F34D3DCC3986815D970";
         public const string TitleExe = "game_scarlett_master.exe";
         public const string Repo = "AGVibecoder/KXR";
-        public const string Version = "v1.8.5";
+        public const string Version = "v1.8.6";
         // Where updates come from when GitHub cannot be reached, and the key that signs those.
         public const string MirrorHost = "git.gtahub.st";
         public const string MirrorRepo = "chiefkeef/KXR";
@@ -123,6 +123,9 @@ namespace KestrelLauncher
             Add("hdr_peak", "HDR peak brightness", Kind.Choice, "auto",
                 "Peak luminance reported to the game in nits. Auto uses the Windows display reading at startup.",
                 C("Auto", "auto"), C("400"), C("600"), C("800"), C("1000"), C("1400"), C("2000"), C("4000"));
+
+            Toggle("renodx", "HDR colours by RenoDX", false,
+                "Uses RenoDX's HDR colours in place of the game's own. Only does something with HDR on. Follows HDR peak and interface brightness. Restart to apply.");
 
             // Graphics
             Add("upscaler", "Upscaler", Kind.Choice, "fsr",
@@ -365,6 +368,10 @@ namespace KestrelLauncher
                 C("Close the launcher", "close"), C("Minimize", "minimize"), C("Stay open", "stay"));
             Toggle("check_updates", "Check for KXR updates at startup", true,
                 "Check for stable releases when KXR opens. Choose Update on Play to install in this folder and restart KXR.");
+            Toggle("car_logos", "Real car logos", true,
+                "Shows real car brands on vehicles: logos, raised 3D badges and names. The first start prepares the badges once, which takes a minute or more and 1.4 GB in the cache folder. Your game files are not changed. Restart to apply.");
+            Toggle("discord", "Show on Discord", true,
+                "Shows \"Playing GTA 6 on KXR\" on your Discord profile while the game runs. Needs the Discord app on this PC. Only Discord is told, and only that the game runs and since when.");
             Toggle("mods_enabled", "Load mods", true,
                 "Loads every .dll and .asi in the mods folder when the game starts. Off passes LARP_NO_MODS=1.");
         }

@@ -415,6 +415,20 @@ pub(crate) fn read_first(texture: &ID3D12Resource, last: u32, depth: bool) -> Op
     Some(around(texture, [0, 0, 0, 0, 0, 0], layout, ACCESS_COPY_SOURCE))
 }
 
+/// What a shader of the layer's wrote to `texture` through unordered access
+/// is there for the shaders and copies after it, in the same layout.
+pub(crate) fn unordered_again(texture: &ID3D12Resource) -> Texture {
+    use windows::core::Interface;
+    Texture {
+        sync: [SYNC_COMPUTE_SHADING, SYNC_ALL_SHADING],
+        access: [ACCESS_UNORDERED_ACCESS; 2],
+        layout: [LAYOUT_UNORDERED_ACCESS; 2],
+        resource: texture.as_raw(),
+        sub: WHOLE,
+        flags: 0,
+    }
+}
+
 /// One `Barrier` call of the texture barriers `barriers` into `list`, a
 /// list of the layer's own (nothing for none).
 pub(crate) fn record_textures(list: &ID3D12GraphicsCommandList, barriers: &[Texture]) {

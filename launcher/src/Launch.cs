@@ -164,6 +164,7 @@ namespace KestrelLauncher
                 env.Remove("LARP_NO_FRAME_GEN");
             }
             if (st.Get("hdr") == "1") ConfigureHdr(env, true, st.Get("hdr_paper_white"), st.Get("hdr_peak"));
+            env["LARP_RENODX"] = st.Get("hdr") == "1" && st.Get("renodx") == "1" ? "1" : "0";
             Action<string, string> option = (k, name) => {
                 var value = st.Get(k);
                 if (!String.IsNullOrEmpty(value) && value != Opts.InGame) env["LARP_" + name] = value;
@@ -189,6 +190,11 @@ namespace KestrelLauncher
             option("prompts", "PROMPTS");
             Mods.Sort(st);
             if (st.Get("mods_enabled") != "1") env["LARP_NO_MODS"] = "1";
+            env["LARP_CAR_LOGOS"] = st.Get("car_logos") == "0" ? "0" : "1";
+            env["LARP_CAR_LOGOS_FILE"] = Path.Combine(st.BinDir, "logos.bin");
+            // The 3D badges and names. The runtime makes them from the game's files at the first start.
+            env["LARP_CAR_MODELS_FILE"] = Path.Combine(st.BinDir, "cars.bin");
+            env["KXR_DISCORD"] = st.Get("discord") == "0" ? "0" : "1";
             if (st.Get("sharpening") != Opts.InGame) env["LARP_SHARPENING"] = st.Get("sharpening");
             env["LARP_NEURAL_RENDERING"] = preloadOnly || !st.NeuralFiles ? "off" : st.Get("neural_rendering");
             env.Remove("LARP_PRELOAD");

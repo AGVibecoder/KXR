@@ -37,6 +37,7 @@ use larp_gpu::mips::Destination;
 mod destinations;
 mod prefetch;
 mod inflate_cache;
+mod logos;
 mod stats;
 mod store;
 
@@ -161,7 +162,13 @@ extern "system" fn open_file(_: Factory, path: *const u16, iid: *const Guid, out
     let seeks = seek_penalty(&file);
     tracing::debug!(path = name, iid = iid_text(iid), seek_penalty = ?seeks, "dstorage: file opened");
     let id = store::FileId::of(&name, &file);
+    let logos = logos::of(&name, &file);
     let mut opened = File::new(file, seeks, id);
+    opened.logos = logos;
+    let size = opened.file.metadata().map(|m| m.len()).ok();
+    opened.cars = crate::cars::of(&name, || size);
+    let tag = opened.logos.as_ref().map(logos::Logos::tag).or(opened.cars.as_ref().map(crate::cars::Changed::tag));
+    opened.changed_id = opened.id.as_ref().zip(tag).map(|(id, tag)| id.changed(tag));
     if prefetch::active() { opened.path = Some(name.into_boxed_str()); }
     let file = Instance::create(Object::new("dstorage file", &FILE_VTABLE), opened);
     put(out, file)
@@ -310,6 +317,12 @@ struct File {
     /// What the decoded-result store knows it by (`None`: its size and
     /// time could not be read; nothing of it is stored).
     id: Option<store::FileId>,
+    /// The real car logos in it (`None`: it holds none, or they are off).
+    logos: Option<logos::Logos>,
+    /// The changed cars in it (`None`: it holds none, or they are off).
+    cars: Option<crate::cars::Changed>,
+    /// `id` for the places of it that `logos` or `cars` change.
+    changed_id: Option<store::FileId>,
 }
 
 impl File {
@@ -317,7 +330,7 @@ impl File {
     /// host can't tell). Reads go side by side only where it's known not to.
     fn new(file: std::fs::File, seeks: Option<bool>, id: Option<store::FileId>) -> Self {
         static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        File { file, generation: GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed), path: None, readers: Mutex::new(Vec::new()), no_readers: AtomicBool::new(seeks != Some(false)), id }
+        File { file, generation: GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed), path: None, readers: Mutex::new(Vec::new()), no_readers: AtomicBool::new(seeks != Some(false)), id, logos: None, cars: None, changed_id: None }
     }
 
     /// A handle of its own for one read: a returned one, else `file`
@@ -1426,10 +1439,13 @@ fn file_id(request: &Request) -> Option<&store::FileId> {
     }
     // SAFETY: a file object we created; `QueuedRequest` holds a reference on
     // it until the request finishes.
-    unsafe { &*request.source.cast::<Instance<File>>() }
-        .state
-        .id
-        .as_ref()
+    let file = &unsafe { &*request.source.cast::<Instance<File>>() }.state;
+    // What a changed place decodes to has a name of its own in the store.
+    let (at, len) = (request.offset, request.source_size as usize);
+    if file.logos.as_ref().is_some_and(|l| l.touches(at, len)) || file.cars.as_ref().is_some_and(|c| c.touches(at, len)) {
+        return file.changed_id.as_ref();
+    }
+    file.id.as_ref()
 }
 
 /// A compressed request's source as the last stage takes it: read, and
@@ -1665,6 +1681,9 @@ fn read_from(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
     if let Some(name) = state.path.as_deref() {
         prefetch::on_read(name, request.offset, out.len() as u64);
     }
+    if let Some(made) = state.cars.as_ref().and_then(|cars| cars.part(request.offset, out)) {
+        return made.map_err(|error| from_win32(&error));
+    }
     let reader = state.reader();
     let file = reader.as_ref().unwrap_or(&state.file);
     let mut done = 0;
@@ -1680,6 +1699,12 @@ fn read_from(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
     };
     if let Some(reader) = reader {
         state.readers.lock().unwrap_or_else(|e| e.into_inner()).push(reader);
+    }
+    if let (Ok(()), Some(logos)) = (&read, &state.logos) {
+        logos.swap(request.offset, out);
+    }
+    if let (Ok(()), Some(cars)) = (&read, &state.cars) {
+        cars.tables(request.offset, out).map_err(|error| from_win32(&error))?;
     }
     read
 }
@@ -2286,5 +2311,93 @@ mod queue_tests {
         assert_eq!(read_file_bytes(&short, &mut scratch).unwrap().as_ref(), b"he");
         release::<File>(file.cast());
         std::fs::remove_file(&path).unwrap();
+    }
+
+    /// `KXR_CARS_TEST` = `<game folder>|<cache folder>|<patches folder>`, with
+    /// `LARP_CAR_LOGOS` and `LARP_CAR_MODELS_FILE`: every read of a changed
+    /// file and table, by the queue's way and by `ReadFile`, gives what the
+    /// mod's own patches hold; what lies between keeps the game's bytes.
+    #[test]
+    #[ignore = "needs the game's files"]
+    fn changed_cars_read_as_the_mods_own_patches() {
+        use std::os::windows::fs::FileExt;
+        let env = std::env::var("KXR_CARS_TEST").unwrap();
+        let [game, cache, patches] = env.split('|').map(std::path::PathBuf::from).collect::<Vec<_>>().try_into().unwrap();
+        assert!(crate::cars::start(&game, &cache));
+        let u = |b: &[u8], i: usize| u64::from_le_bytes(b[i..i + 8].try_into().unwrap());
+        let list: Vec<_> = std::fs::read_dir(patches).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "carpatch")).collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let reads = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    while let Some(path) = list.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+                        if name.starts_with("logos_") {
+                            continue;
+                        }
+                        let patch = std::fs::File::open(path).unwrap();
+                        let get = |at: u64, len: u64| {
+                            let mut out = vec![0; len as usize];
+                            patch.seek_read(&mut out, at).unwrap();
+                            out
+                        };
+                        let archive = game.join(match name.as_str() {
+                            n if n.starts_with("noms_") => "data.rpf",
+                            "marques_fiches" => "packs.rpf",
+                            _ => "levels.rpf",
+                        });
+                        let wide: Vec<u16> = archive.to_string_lossy().encode_utf16().chain([0]).collect();
+                        let mut file = std::ptr::null_mut();
+                        assert_eq!(open_file(std::ptr::null(), wide.as_ptr(), std::ptr::null(), &mut file), S_OK);
+                        let handle = super::super::files::CreateFileW(wide.as_ptr(), 0x8000_0000, 1, std::ptr::null(), 3, 0, std::ptr::null_mut());
+                        let own = std::fs::File::open(&archive).unwrap();
+                        let mut scratch = ReadScratch::new(true);
+                        let mut check = |at: u64, want: &[u8]| {
+                            let request = Request { source: file.cast_const().cast(), offset: at, ..test_req(want.len() as u32, 0) };
+                            assert!(read_file_bytes(&request, &mut scratch).unwrap().as_ref() == want, "{name}: queue read at {at}");
+                            let named = file_id(&request).unwrap();
+                            let state = &unsafe { &*file.cast::<Instance<File>>() }.state;
+                            assert!(std::ptr::eq(named, state.changed_id.as_ref().unwrap()), "{name}: the game's name in the store");
+                            let mut out = vec![0u8; want.len()];
+                            let mut got = 0;
+                            let mut over = [0u64, 0, at, 0];
+                            assert_eq!(super::super::files::ReadFile(handle, out.as_mut_ptr(), want.len() as u32, &mut got, over.as_mut_ptr().cast()), 1);
+                            assert!(got as usize == want.len() && out == want, "{name}: ReadFile at {at}");
+                            reads.fetch_add(2, Ordering::Relaxed);
+                        };
+                        let count = u(&get(0, 32), 16);
+                        let mut at = 32;
+                        for _ in 0..count {
+                            let r = get(at, 32);
+                            let (offset, old, new, starts) = (u(&r, 0), u(&r, 8), u(&r, 16), u(&r, 24));
+                            let list = get(at + 32, 8 * starts);
+                            let bytes = get(at + 32 + 8 * starts + old, new);
+                            at += 32 + 8 * starts + old + new;
+                            if starts == 0 {
+                                check(offset, &bytes);
+                                check(offset + 7, &bytes[7..new as usize - 5]);
+                                // One that starts before it: the game's bytes, then the new ones.
+                                let mut before = vec![0; 64];
+                                own.seek_read(&mut before[..32], offset - 32).unwrap();
+                                before[32..].copy_from_slice(&bytes[..32]);
+                                check(offset - 32, &before);
+                            }
+                            let mut starts: Vec<u64> = list.chunks(8).map(|c| u(c, 0) - offset).collect();
+                            starts.sort_unstable();
+                            for (i, from) in starts.iter().enumerate() {
+                                let to = starts.get(i + 1).copied().unwrap_or(new);
+                                check(offset + from, &bytes[*from as usize..to as usize]);
+                                check(offset + from, &bytes[*from as usize..]);
+                            }
+                        }
+                        release::<File>(file.cast());
+                    }
+                });
+            }
+        });
+        let reads = reads.into_inner();
+        println!("{reads} reads the same");
+        assert!(reads > 10_000);
     }
 }

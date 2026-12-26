@@ -264,6 +264,7 @@ impl Easy {
                 "hdr"
                     | "hdr_peak"
                     | "hdr_paper_white"
+                    | "renodx"
                     | "display_mode"
                     | "resolution"
                     | "upscaler"

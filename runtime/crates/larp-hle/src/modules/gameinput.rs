@@ -884,6 +884,9 @@ impl State {
             keys.clear();
         }
         let any_pad = pads.iter().any(Option::is_some);
+        if mouse::controls_mode() != mouse::ControlsMode::Mnk && pads.iter().flatten().any(PadState::pressed) {
+            crate::mapmouse::on_pad();
+        }
         let mapped = !blocked && maps_keys();
         if std::mem::replace(&mut self.mapped, mapped) != mapped {
             // Relative mouse packets received during the other device's turn

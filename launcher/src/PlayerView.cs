@@ -423,7 +423,7 @@ namespace KestrelLauncher
             else {
                 var list=Stack();
                 if(baseline==null)baseline=new Dictionary<string,string>();
-                foreach(var k in new[]{"resolution","display_mode","hdr","hdr_paper_white","hdr_peak","upscaler","upscaler_mode","sharpening","frame_generator","frame_generation","mvfg_target","mvfg_strength","after_launch"}) {
+                foreach(var k in new[]{"resolution","display_mode","hdr","hdr_paper_white","hdr_peak","renodx","upscaler","upscaler_mode","sharpening","frame_generator","frame_generation","mvfg_target","mvfg_strength","after_launch"}) {
                     if(!baseline.ContainsKey(k))baseline[k]=st.Get(k);
                     list.Children.Add(Setting(k,false,baseline[k]));
                 }

@@ -5,15 +5,15 @@
 
 KXR pairs Kestrel’s pipeline preparation with the Ryuki runtime in one Windows launcher. We built it around two moments you can feel while playing. The first is a hitch when you enter a busy area. The second is the uneven motion you get when your real frame rate changes faster than a fixed frame generator can follow.
 
-## Download 1.8.5
+## Download 1.8.6
 
-[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.8.5/KXR-1.8.5-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.8.5/KXR-1.8.5-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.8.5)
+[Windows installer](https://github.com/AGVibecoder/KXR/releases/download/v1.8.6/KXR-1.8.6-Setup.exe) &nbsp; · &nbsp; [Portable ZIP](https://github.com/AGVibecoder/KXR/releases/download/v1.8.6/KXR-1.8.6-Portable.zip) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/AGVibecoder/KXR/releases/tag/v1.8.6)
 
-**Already on 1.4 or later?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.8.5 in the same folder, then reopens.
+**Already on 1.4 or later?** Select **Check for updates** on Play and confirm. KXR downloads, verifies and installs 1.8.6 in the same folder, then reopens.
 
-**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.8.5-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
+**On 1.2 or 1.3?** Close KXR and the game. Back up your saves and settings, then run **KXR-1.8.6-Setup.exe** once and select your existing KXR folder. Keep **KXR-Portable.txt** in place if you use the portable edition. Your saves, settings, custom presets, game path and cache stay in place.
 
-KXR 1.8.5 keeps the 1.3 pipeline cache format. Coming from 1.8.2 or older, it translates shaders again, so expect the first start to take longer. GPU or driver changes can still require new pipelines.
+KXR 1.8.6 keeps the 1.3 pipeline cache format. Coming from 1.8.2 or older, it translates shaders again, so expect the first start to take longer. GPU or driver changes can still require new pipelines.
 
 Both packages include the same runtime and graphics libraries. The native launcher needs no WebView2. For the ZIP, extract the entire **KXR** folder to a writable location, keep **KXR-Portable.txt** beside the launcher and open **KXR.exe**. KXR verifies and prepares shared binaries locally. No separate graphics library download is required. The source archive is for developers.
 
@@ -56,6 +56,13 @@ Turn it on under **Settings → Picture → Neural rendering**, or in game with 
 Only the RX 7900 XTX was measured, outside the game. The RX 7700 XT column is calculated from its lower computing power and **has not been tested**. KXR itself needs 12 GB of video memory, so we do not recommend this on 8 GB cards. On every other RX 7000 card, start at 50%. If FPS drops too far or video memory runs out, turn neural rendering off.
 
 That time is added to every real frame, so FPS drops. Smaller cards are slower, and we have not tested them. The module's code is under the MIT licence in **bin/nr-dropin**. That licence does not cover the model files.
+
+## New in 1.8.6
+
+- **Real cars.** Vehicles show real car brands: logos, raised 3D badges, and names in all 13 languages, without a mod. The badge files make the download bigger (about 660 MB), and the first start prepares them once (about a minute, 1.4 GB). Your game files are not changed. Turn them off with **Real car logos**. [Where they come from](#note-on-the-car-logos)
+- **HDR colours by RenoDX (experimental).** With HDR on, KXR can use RenoDX's HDR colours in place of the game's own. Off by default.
+- **KXR on Discord.** Your Discord profile shows "GTA 6 on KXR" while you play. Turn it off with **Show on Discord**. [Details](RELEASE-1.8.6.md)
+- **Map waypoints with a controller** now land where you point.
 
 ## New in 1.8.5
 
@@ -268,10 +275,18 @@ KXR brings together the work of people who wrote the original runtime, improved 
 
 - **CNF and the larp contributors** — Loading the program, emulating system services, translating graphics commands to Direct3D 12 and translating shaders.
 - **Marvisak and the VIctory contributors** — The original codebase behind larp.
+- **Carlos Lopez Jr. (clshortfuse) and the RenoDX contributors** — The HDR curve and hue handling behind HDR colours by RenoDX (MIT).
+- **The maker of the car logos mod (Vrais Logos Voitures 1.9)** — The real car logos, 3D badges and names. Thank you! See the [note on the car logos](#note-on-the-car-logos).
 - **tyr0nsur and the Darner contributors** — Work on HDR10, controller support, input prompts and camera controls that carries through to this build.
 - **Mitto** — The design for remembering which graphics pipelines were used during play so they can be prioritized on subsequent runs.
 - **[LarpCity contributors](https://git.larpcity.xyz/larpcity/larp)** — Graphics resource bindings and pipeline handling that KXR draws on. LarpCity is also upstream of Sousa’s larp fork.
 - **larp-more-better** — The texture bias and anisotropic filtering options, and the optional hair shadow fix.
+
+### Note on the car logos
+
+The real car logos, 3D badges and names come from the fan mod **Vrais Logos Voitures 1.9** (real car logos). KXR shows them itself, without the mod's own files. Some logos are a little altered. The mod's maker did not state terms for using them, and did not say that it wasn't allowed. If you made the mod, or a logo in it, and want something changed or taken out, open an issue and we will do it.
+
+The mod's own credits name Wikimedia Commons and logo sites as references for its drawings, and GTA V mods by Gta5KoRn, Scrapper13, tk0wnz, Rmod, Vsoreny, SaleeN and gt@Cool + EVC for some textures. All names and logos belong to their owners. KXR is not connected to any of these brands. Turn the logos off with **Real car logos** in the settings.
 
 ### Frame generation and related projects
 

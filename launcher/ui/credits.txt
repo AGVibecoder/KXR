@@ -3,8 +3,10 @@ KXR · Kestrel × Ryuki|KXR brings together the work of people who wrote the ori
 ryuki / YukiRyuu · Ryuki V1|The runtime behind KXR. We use the v1.3 base and the frame pacing display from v1.4.
 CNF and the larp contributors|Loading the program, emulating system services, translating graphics commands to Direct3D 12 and translating shaders.
 Marvisak and the VIctory contributors|The original codebase behind larp.
+Carlos Lopez Jr. (clshortfuse) and the RenoDX contributors|The HDR curve and hue handling behind HDR colours by RenoDX (MIT).
 tyr0nsur and the Darner contributors|Work on HDR10, controller support, input prompts and camera controls that carries through to this build.
 Mitto|The design for remembering which graphics pipelines were used during play so they can be prioritized on subsequent runs.
+The maker of the car logos mod (Vrais Logos Voitures 1.9)|The real car logos, 3D badges and names. Thank you! KXR shows them itself, and some are a little altered.
 LarpCity contributors|Graphics resource bindings and pipeline handling that KXR draws on. LarpCity is also upstream of Sousa’s larp fork.
 larp-more-better|The texture bias and anisotropic filtering options, and the optional hair shadow fix.
 Sousa · Sousa’s larp|Reviewed KXR and shared fixes for vehicle ghosting, lighting and streaming. KXR adapted its XeSS frame generation from Sousa’s larp v1.3.0 RC 5.

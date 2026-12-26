@@ -42,7 +42,7 @@ namespace KestrelLauncher
             engine.groups = sections.ToArray();
             return new[] {
                 new Advanced("game", "Game", "game_dir", "console") { tools = true },
-                new Advanced("display", "Display", "resolution", "display_mode", "fps", "hdr", "hdr_paper_white", "hdr_peak"),
+                new Advanced("display", "Display", "resolution", "display_mode", "fps", "hdr", "hdr_paper_white", "hdr_peak", "renodx"),
                 new Advanced("hud", "HUD", "hud_placement", "hud_scale"),
                 new Advanced("upscaling", "Upscaling & frames", "upscaler", "upscaler_mode", "sharpening", "neural_rendering", "frame_generator", "frame_generation", "mvfg_target", "mvfg_strength",
                     nvidia ? "" : "antilag2", amd ? "" : "reflex", amd ? "" : "nvapi_cvv"),
@@ -53,7 +53,7 @@ namespace KestrelLauncher
                 new Advanced("experimental", "Experimental", "buffer_reuse", "strict_shaders", "draw_threads", "base_quality_profile", "graphics_quality_preset", "texture_quality", "desired_fps"),
                 new Advanced("shaders", "Shaders", "pipeline_mode", "preload_threads") { cache = true },
                 new Advanced("controls", "Controls", "ds_speaker", "ds_touchpad", "controls", "prompts", "first_person"),
-                new Advanced("launcher", "Launcher & mods", "after_launch", "check_updates", "mods_enabled")
+                new Advanced("launcher", "Launcher & mods", "after_launch", "discord", "check_updates", "mods_enabled", "car_logos")
             };
         }
         public static IEnumerable<Advanced> Pages(string gpu)
@@ -73,14 +73,14 @@ namespace KestrelLauncher
     internal static class Easy
     {
         public static readonly string[][] Sections = {
-            new[] { "Display", "resolution", "display_mode", "fps", "hdr", "hdr_paper_white", "hdr_peak" },
+            new[] { "Display", "resolution", "display_mode", "fps", "hdr", "hdr_paper_white", "hdr_peak", "renodx" },
             new[] { "Picture", "upscaler", "upscaler_mode", "sharpening", "neural_rendering", "frame_generator", "frame_generation", "mvfg_target", "mvfg_strength",
-                    "saturation", "texture_detail", "texture_streaming_quality", "aniso_16" },
+                    "saturation", "texture_detail", "texture_streaming_quality", "aniso_16", "car_logos" },
             new[] { "Lighting", "lighting_quality", "reflection_quality", "gi_quality", "reflection_opaque", "reflection_glass", "reflection_water", "volumetrics_quality", "volumetrics_lighting" },
             new[] { "Camera effects", "film_grain", "vignette", "depth_of_field", "heat_haze", "motion_blur", "motion_blur_scale", "motion_blur_limit" },
             new[] { "Shadows & world", "directional_shadow_quality", "rt_sun_shadows", "rt_local_shadows", "light_rt", "high_fps_detail" },
             new[] { "Controls", "controls", "prompts" },
-            new[] { "Launcher", "game_dir", "after_launch", "mods_enabled", "check_updates" }
+            new[] { "Launcher", "game_dir", "after_launch", "discord", "mods_enabled", "check_updates" }
         };
 
         public static bool Editable(string key)
@@ -110,7 +110,7 @@ namespace KestrelLauncher
         private static bool GameControl(string key)
         {
             switch (key) {
-                case "game_dir": case "console": case "after_launch": case "check_updates":
+                case "game_dir": case "console": case "after_launch": case "discord": case "car_logos": case "check_updates":
                 case "mods_enabled": case "pipeline_mode": case "preload_threads":
                 case "draw_threads":
                 case "buffer_reuse": // read once when the game starts

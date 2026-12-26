@@ -16,7 +16,7 @@ namespace KestrelLauncher
     // One installation owns a private cache. Saves and launcher settings never move with it.
     internal static class CacheStorage
     {
-        internal static readonly string[] Parts = { "shaders", "pipelines", "dstorage", "images" };
+        internal static readonly string[] Parts = { "shaders", "pipelines", "dstorage", "images", "cars" };
         const string Leaf = "KXR Cache";
         const string Marker = ".kxr-cache";
         const string AmdLeaf = "KXR AMD DxcCache";

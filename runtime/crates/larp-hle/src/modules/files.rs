@@ -253,6 +253,15 @@ type File = *mut c_void;
 
 // kernel32 and its file API sets.
 
+/// A NUL-terminated path as text.
+fn path_text(path: *const u16) -> String {
+    // SAFETY: the callers pass NUL-terminated paths that were just opened.
+    unsafe {
+        let len = (0..).take_while(|&i| *path.add(i) != 0).count();
+        String::from_utf16_lossy(std::slice::from_raw_parts(path, len))
+    }
+}
+
 pub extern "system" fn CreateFileW(
     path: *const u16,
     access: u32,
@@ -263,7 +272,7 @@ pub extern "system" fn CreateFileW(
     template: Handle,
 ) -> Handle {
     let p = wide(path);
-    host!("kernel32.dll", "CreateFileW": extern "system" fn(*const u16, u32, u32, *const c_void, u32, u32, Handle) -> Handle)(
+    let handle = host!("kernel32.dll", "CreateFileW": extern "system" fn(*const u16, u32, u32, *const c_void, u32, u32, Handle) -> Handle)(
         p.ptr(),
         access,
         share,
@@ -271,7 +280,9 @@ pub extern "system" fn CreateFileW(
         disposition,
         flags,
         template,
-    )
+    );
+    crate::cars::opened(handle, || path_text(p.ptr()));
+    handle
 }
 
 pub extern "system" fn CreateFileA(
@@ -283,7 +294,7 @@ pub extern "system" fn CreateFileA(
     flags: u32,
     template: Handle,
 ) -> Handle {
-    match narrow(path) {
+    let handle = match narrow(path) {
         Some(p) => {
             host!("kernel32.dll", "CreateFileW": extern "system" fn(*const u16, u32, u32, *const c_void, u32, u32, Handle) -> Handle)(
                 p.as_ptr(),
@@ -306,7 +317,10 @@ pub extern "system" fn CreateFileA(
                 template,
             )
         }
-    }
+    };
+    // SAFETY: the title passes a NUL-terminated path.
+    crate::cars::opened(handle, || unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned());
+    handle
 }
 
 /// Used by Bink.
@@ -318,13 +332,15 @@ pub extern "system" fn CreateFile2(
     params: *const c_void,
 ) -> Handle {
     let p = wide(path);
-    host!("kernel32.dll", "CreateFile2": extern "system" fn(*const u16, u32, u32, u32, *const c_void) -> Handle)(
+    let handle = host!("kernel32.dll", "CreateFile2": extern "system" fn(*const u16, u32, u32, u32, *const c_void) -> Handle)(
         p.ptr(),
         access,
         share,
         disposition,
         params,
-    )
+    );
+    crate::cars::opened(handle, || path_text(p.ptr()));
+    handle
 }
 
 pub extern "system" fn DeleteFileA(path: *const c_char) -> i32 {
@@ -524,6 +540,79 @@ pub extern "C" fn _wfsopen(path: *const u16, mode: *const u16, share: i32) -> Fi
 // threads) fails that `ReadFile`, and the title's retry opens it again;
 // `fread` has no such retry and reads beside instead (see there).
 
+/// Where a `ReadFile` reads: its `OVERLAPPED`'s offset, else the handle's
+/// place (`None`: it has none).
+fn read_offset(file: *mut c_void, overlapped: *const c_void) -> Option<u64> {
+    use windows_sys::Win32::Storage::FileSystem::{FILE_CURRENT, SetFilePointerEx};
+    if !overlapped.is_null() {
+        // SAFETY: the caller's `OVERLAPPED`: the offset is the 8 bytes at 16.
+        return Some(unsafe { overlapped.cast::<u64>().add(2).read_unaligned() });
+    }
+    let mut at = 0;
+    // SAFETY: an open handle and a local for its place.
+    (unsafe { SetFilePointerEx(file.cast(), 0, &mut at, FILE_CURRENT) } != 0).then_some(at as u64)
+}
+
+/// A read of an archive with changed cars in it (`crate::cars`): waits for
+/// it, then puts the changed bytes over the game's. Returns the read's
+/// result and error. The copy is from user mode, like `fread`'s.
+#[allow(clippy::too_many_arguments)]
+fn car_bytes(
+    file: *mut c_void,
+    buffer: *mut u8,
+    len: u32,
+    read: *mut u32,
+    overlapped: *mut c_void,
+    (mut done, mut error): (i32, u32),
+    cars: crate::cars::Changed,
+    offset: Option<u64>,
+) -> (i32, u32) {
+    use windows_sys::Win32::Foundation::{ERROR_IO_PENDING, ERROR_READ_FAULT, GetLastError};
+    use windows_sys::Win32::System::IO::GetOverlappedResult;
+    let Some(offset) = offset.filter(|at| !buffer.is_null() && cars.touches(*at, len as usize)) else {
+        return (done, error);
+    };
+    let mut got = 0;
+    if !overlapped.is_null() && (done != 0 || error == ERROR_IO_PENDING) {
+        // SAFETY: the caller's read and its `OVERLAPPED`, which stay valid until it ends.
+        done = unsafe { GetOverlappedResult(file.cast(), overlapped.cast(), &mut got, 1) };
+        // SAFETY: plain call.
+        error = if done != 0 { 0 } else { unsafe { GetLastError() } };
+        if done != 0 && !read.is_null() {
+            // SAFETY: the caller's count.
+            unsafe { *read = got };
+        }
+    } else if done != 0 && !read.is_null() {
+        // SAFETY: the read just wrote it.
+        got = unsafe { *read };
+    }
+    if done == 0 || got == 0 {
+        return (done, error);
+    }
+    let mut bytes = vec![0; got.min(len) as usize];
+    let changed = match cars.part(offset, &mut bytes) {
+        Some(result) => result.map(|()| true),
+        None => {
+            // SAFETY: the read filled that many bytes of the caller's buffer.
+            unsafe { std::ptr::copy_nonoverlapping(buffer, bytes.as_mut_ptr(), bytes.len()) };
+            cars.tables(offset, &mut bytes)
+        }
+    };
+    match changed {
+        Ok(true) => {
+            larp_gpu::kernel_write_begins(buffer as usize, bytes.len());
+            // SAFETY: as above.
+            unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len()) };
+            (done, error)
+        }
+        Ok(false) => (done, error),
+        Err(why) => {
+            tracing::warn!(offset, "car badges and names: reading them failed: {why}");
+            (0, ERROR_READ_FAULT)
+        }
+    }
+}
+
 pub extern "system" fn ReadFile(
     file: *mut c_void,
     buffer: *mut u8,
@@ -535,7 +624,8 @@ pub extern "system" fn ReadFile(
     // Opened before the read; the consumers of the bytes are told once they
     // are in, whether the read succeeded or failed (part may be written).
     larp_gpu::kernel_write_begins(buffer as usize, len as usize);
-    let (done, error) = {
+    let cars = crate::cars::handle(file).map(|cars| (cars, read_offset(file, overlapped)));
+    let (mut done, mut error) = {
         // The kernel's write into a page that is not mapped fails the read
         // with no fault a handler could wait out: no change of the runtime's
         // takes a view under these bytes away meanwhile (a view is taken
@@ -549,6 +639,9 @@ pub extern "system" fn ReadFile(
         // SAFETY: plain call.
         (done, unsafe { GetLastError() })
     };
+    if let Some((cars, offset)) = cars {
+        (done, error) = car_bytes(file, buffer, len, read, overlapped, (done, error), cars, offset);
+    }
     // An overlapped read still under way gets its bytes later, and nothing
     // here sees it end: its consumers are told now, before the bytes are in.
     // The title's callers read synchronously, so any such read says that

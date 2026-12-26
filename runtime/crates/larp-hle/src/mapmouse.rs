@@ -19,6 +19,10 @@
 //! - a middle click presses X, a right click B (back), the side buttons LB
 //!   and RB.
 //!
+//! The mouse and the controller take turns: the mouse gets the cursor by a
+//! real move, a click or the wheel, the controller by anything pressed
+//! ([`on_pad`]), which also puts the cursor back where the title centres it.
+//!
 //! Hooks: `MapInputHandler` update / bind / unbind / destructor (which
 //! handler is live), the call that fetches the handler's `MapCam` (where the
 //! cursor, drag and zoom are applied, on the title's own map thread), and
@@ -94,6 +98,12 @@ const MAP_DRAG_THRESHOLD_SQ: i32 = 16;
 const PULSE_MIN_US: u64 = 60_000;
 const PULSE_MIN_POLLS: u32 = 2;
 const PULSE_MAX_US: u64 = 150_000;
+/// A move this far (squared, client pixels) gives the mouse the cursor. Windows
+/// also reports moves of a mouse nobody touched (when it is let go, shown, or
+/// a window under it changes).
+const MOUSE_TAKES_SQ: i32 = 36;
+/// So long after the controller was used, a moving mouse does not get it.
+const PAD_KEEPS_US: u64 = 1_000_000;
 
 fn var_is(name: &str, value: &str) -> bool {
     std::env::var(name).is_ok_and(|v| v.trim() == value)
@@ -130,6 +140,13 @@ static CURSOR_NX: AtomicU32 = AtomicU32::new(0x3f00_0000);
 static CURSOR_NY: AtomicU32 = AtomicU32::new(0x3f00_0000);
 /// The mouse has moved on the open map: the map's cursor follows it.
 static CURSOR_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// The controller took the cursor back: put it where the title centres it.
+static RECENTER: AtomicBool = AtomicBool::new(false);
+/// Where the title centres its cursor, as it last did.
+static HOME_NX: AtomicU32 = AtomicU32::new(0x3f00_0000);
+static HOME_NY: AtomicU32 = AtomicU32::new(0x3f00_0000);
+/// When the controller was last used.
+static LAST_PAD_US: AtomicU64 = AtomicU64::new(0);
 static WHEEL_DELTA: AtomicI32 = AtomicI32::new(0);
 static DRAG_STEP: Mutex<Option<DragStep>> = Mutex::new(None);
 static UI: Mutex<Ui> = Mutex::new(Ui::new());
@@ -299,6 +316,7 @@ fn forget_map() {
     LIVE_MAP_CAM.store(0, Ordering::Release);
     LAST_MAP_UPDATE_US.store(0, Ordering::Release);
     CURSOR_ACTIVE.store(false, Ordering::Relaxed);
+    RECENTER.store(false, Ordering::Relaxed);
 }
 
 unsafe extern "C" fn map_update_entered(regs: *mut Regs) {
@@ -356,13 +374,19 @@ unsafe extern "C" fn map_unbind_or_dtor_entered(regs: *mut Regs) {
 
 /// Before the title centres the map's cursor: put it where the mouse is.
 unsafe extern "C" fn map_center_cursor_before(regs: *mut Regs) {
-    if crate::settings::is_open() || !CURSOR_ACTIVE.load(Ordering::Relaxed) {
-        return;
-    }
     // SAFETY: `callhook`'s saved volatile registers at `call MAP_SET_CURSOR_NORM`.
     let regs = unsafe { &*regs };
     let base = BASE.load(Ordering::Acquire);
     if base == 0 || !ptr_ok(regs.rcx) || !ptr_ok(regs.rdx) {
+        return;
+    }
+    // SAFETY: `rdx` points to the call's `[f32; 4]` cursor buffer on the stack.
+    let home = unsafe { (regs.rdx as *const [f32; 2]).read_unaligned() };
+    if home.iter().all(|v| (0.0..=1.0).contains(v)) {
+        HOME_NX.store(home[0].to_bits(), Ordering::Relaxed);
+        HOME_NY.store(home[1].to_bits(), Ordering::Relaxed);
+    }
+    if crate::settings::is_open() || !CURSOR_ACTIVE.load(Ordering::Relaxed) {
         return;
     }
     let norm = cursor_norm();
@@ -559,7 +583,8 @@ unsafe extern "C" fn map_cam_returned(rax: u64, slot: *mut u64) {
     }
     let (drag_step, wheel_delta) = take_map_inputs();
     let mouse_cursor = CURSOR_ACTIVE.load(Ordering::Relaxed);
-    if !mouse_cursor && drag_step.is_none() && wheel_delta == 0 {
+    let recenter = RECENTER.swap(false, Ordering::Relaxed) && !mouse_cursor;
+    if !mouse_cursor && !recenter && drag_step.is_none() && wheel_delta == 0 {
         return;
     }
 
@@ -578,6 +603,14 @@ unsafe extern "C" fn map_cam_returned(rax: u64, slot: *mut u64) {
                 let set_active: SetCursorActiveFn = std::mem::transmute(base + MAP_SET_CURSOR_ACTIVE);
                 set_norm(handler, &norm);
                 set_active(handler, 1);
+            } else if HELPERS_OK.load(Ordering::Relaxed) && recenter {
+                let home = [
+                    f32::from_bits(HOME_NX.load(Ordering::Relaxed)),
+                    f32::from_bits(HOME_NY.load(Ordering::Relaxed)),
+                ];
+                type SetCursorNormFn = unsafe extern "C" fn(u64, *const [f32; 2]);
+                let set_norm: SetCursorNormFn = std::mem::transmute(base + MAP_SET_CURSOR_NORM);
+                set_norm(handler, &home);
             }
 
             if let Some(drag) = drag_step {
@@ -688,6 +721,8 @@ struct Ui {
     swallow_lmb: bool,
     swallow_mmb: bool,
     swallow_rmb: bool,
+    /// Where the mouse lay while the controller has the cursor.
+    rest: Option<(i32, i32)>,
     pulses: Vec<Pulse>,
 }
 
@@ -700,6 +735,7 @@ impl Ui {
             swallow_lmb: false,
             swallow_mmb: false,
             swallow_rmb: false,
+            rest: None,
             pulses: Vec::new(),
         }
     }
@@ -718,6 +754,7 @@ impl Ui {
         if on_map != self.on_map {
             *self = Self::new();
             self.on_map = on_map;
+            CURSOR_ACTIVE.store(false, Ordering::Relaxed);
             if on_map {
                 // SAFETY: plain key state queries.
                 let down = |vk: u16| unsafe {
@@ -729,6 +766,25 @@ impl Ui {
             }
         }
         on_map
+    }
+
+    /// The mouse, without the cursor, is reported at `(x, y)`: it was really
+    /// moved, and not while the controller is in use.
+    fn takes_cursor(&mut self, x: i32, y: i32, since_pad_us: u64) -> bool {
+        match self.rest {
+            Some((rx, ry)) if since_pad_us >= PAD_KEEPS_US => {
+                let (dx, dy) = (x - rx, y - ry);
+                let moved = dx * dx + dy * dy >= MOUSE_TAKES_SQ;
+                if moved {
+                    self.rest = None;
+                }
+                moved
+            }
+            _ => {
+                self.rest = Some((x, y));
+                false
+            }
+        }
     }
 
     /// A move to `(x, y)`: the drag it makes, if any, from `prev_norm`.
@@ -804,7 +860,12 @@ pub(crate) fn on_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize)
             };
             CURSOR_NX.store(norm[0].to_bits(), Ordering::Relaxed);
             CURSOR_NY.store(norm[1].to_bits(), Ordering::Relaxed);
-            CURSOR_ACTIVE.store(true, Ordering::Relaxed);
+            if !CURSOR_ACTIVE.load(Ordering::Relaxed) {
+                if !ui.takes_cursor(x, y, now.saturating_sub(LAST_PAD_US.load(Ordering::Relaxed))) {
+                    return;
+                }
+                CURSOR_ACTIVE.store(true, Ordering::Relaxed);
+            }
             if let Some((dx, dy, prev_norm)) = ui.moved(x, y, norm)
                 && (dx != 0 || dy != 0)
             {
@@ -869,6 +930,19 @@ pub(crate) fn on_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize)
             }
         }
         _ => {}
+    }
+}
+
+/// Something on a controller is pressed or pushed (each poll of the pads): the
+/// map's cursor is the controller's again.
+pub(crate) fn on_pad() {
+    if BASE.load(Ordering::Relaxed) == 0 {
+        return;
+    }
+    LAST_PAD_US.store(now_us(), Ordering::Relaxed);
+    if CURSOR_ACTIVE.swap(false, Ordering::Relaxed) {
+        RECENTER.store(true, Ordering::Relaxed);
+        lock(&UI).rest = None;
     }
 }
 
@@ -1026,6 +1100,23 @@ mod tests {
     }
 
     #[test]
+    fn a_mouse_nobody_moved_leaves_the_cursor_to_the_controller() {
+        let mut ui = Ui::new();
+        let long = PAD_KEEPS_US;
+        // Reported where it lies, again and again, or shaken by the desk.
+        assert!(!ui.takes_cursor(900, 40, long));
+        assert!(!ui.takes_cursor(900, 40, long));
+        assert!(!ui.takes_cursor(903, 42, long));
+        // Really moved.
+        assert!(ui.takes_cursor(906, 40, long));
+        // Bumped while the controller is in use: that place is its new rest.
+        assert!(!ui.takes_cursor(950, 40, 0));
+        assert!(!ui.takes_cursor(990, 40, long - 1));
+        assert!(!ui.takes_cursor(990, 41, long));
+        assert!(ui.takes_cursor(1000, 41, long));
+    }
+
+    #[test]
     fn a_short_press_is_no_drag() {
         let mut ui = Ui::new();
         ui.lmb = Some(Held {
@@ -1096,7 +1187,7 @@ pub(crate) fn on_touchpad_drag(dnx: f32, dny: f32) {
         return;
     }
     // Keep the centered gamepad reticle active instead of a stale mouse corner.
-    CURSOR_ACTIVE.store(false, Ordering::Relaxed);
+    on_pad();
     CURSOR_NX.store(0.5_f32.to_bits(), Ordering::Relaxed);
     CURSOR_NY.store(0.5_f32.to_bits(), Ordering::Relaxed);
     accumulate_touchpad_drag(&mut lock(&DRAG_STEP), dnx, dny);
@@ -1108,7 +1199,7 @@ pub(crate) fn on_touchpad_zoom(delta: i32) {
     if BASE.load(Ordering::Acquire) == 0 || delta == 0 || !is_map_active() {
         return;
     }
-    CURSOR_ACTIVE.store(false, Ordering::Relaxed);
+    on_pad();
     CURSOR_NX.store(0.5_f32.to_bits(), Ordering::Relaxed);
     CURSOR_NY.store(0.5_f32.to_bits(), Ordering::Relaxed);
     if ZOOM_OK.load(Ordering::Relaxed) {

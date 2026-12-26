@@ -560,6 +560,13 @@ impl FileId {
             time: meta.last_write_time(),
         })
     }
+
+    /// The same file with bytes of ours in it (`tag` says which): what its
+    /// changed places decode to is kept beside the game's own, never mixed.
+    pub(super) fn changed(&self, tag: u64) -> FileId {
+        let path_hash = (self.path_hash ^ tag).wrapping_mul(0x0100_0000_01b3).rotate_left(23) ^ self.path_hash;
+        FileId { path: self.path.clone(), path_hash, size: self.size, time: self.time }
+    }
 }
 
 fn fnv(bytes: &[u8]) -> u64 {

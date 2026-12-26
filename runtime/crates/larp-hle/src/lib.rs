@@ -28,6 +28,7 @@ macro_rules! assert_layout {
     }};
 }
 
+pub mod cars;
 pub mod firstperson;
 mod host;
 pub mod mousehook;

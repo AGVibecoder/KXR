@@ -4637,6 +4637,9 @@ impl State {
             // SAFETY: an open list with everything set.
             _ => unsafe { list.list.Dispatch(x, y, z) },
         }
+        if p.stages.first().is_some_and(|s| s.shader.colour_table) && ![x, y, z].contains(&0) {
+            self.colour_table(list);
+        }
         #[cfg(feature = "diagnostics")]
         crate::passrec::after(list, recorded);
         #[cfg(feature = "diagnostics")]
@@ -5478,6 +5481,41 @@ impl State {
             DROPPED.fetch_add(1, Ordering::Relaxed);
             #[cfg(feature = "diagnostics")]
             dropped(self.pipeline);
+        }
+    }
+
+    /// After the title's program that makes its HDR colour table: the table
+    /// with RenoDX's colours (`crate::renodx`). The next bind sets the heaps,
+    /// roots and pipeline again; nothing else of the list's state changes.
+    #[cold]
+    fn colour_table(&mut self, list: &HostList) {
+        use crate::renodx::{CONSTANTS, OUTPUT, SCALE_AT, SETTINGS, SLOT};
+        let Some(&Root::Table(table)) = self.roots_ref(true).get(usize::from(SLOT)) else { return };
+        let view = |dwords: u32| crate::descriptor::view(table + u64::from(dwords) * 4);
+        let number = |dwords: u32, at: u64| {
+            let view = view(dwords)?;
+            let (address, size) = match view {
+                View::Constant(address, size) => (address, u64::from(size)),
+                _ => crate::descriptor::host::buffer_range(&view)?,
+            };
+            let mut bytes = [0u8; 4];
+            (at + 4 <= size && crate::host::read_into((address + at) as *const u8, &mut bytes))
+                .then(|| f32::from_le_bytes(bytes))
+        };
+        let Some(View::Unordered(made, _, desc)) = view(OUTPUT) else {
+            once!("RenoDX: the colour table was not found, the game's own colours stay");
+            return;
+        };
+        let Some(texture) = crate::resource::host_copy(made as This) else { return };
+        // The view's own format; the texture's where the view names none.
+        let format = desc.map(|d| DXGI_FORMAT(d[0] as i32)).filter(|f| f.0 != 0).unwrap_or_else(|| {
+            // SAFETY: a live texture.
+            unsafe { texture.texture.GetDesc() }.Format
+        });
+        if crate::renodx::after_table(list, &texture.texture, format, number(SETTINGS, SCALE_AT), number(CONSTANTS, 0)) {
+            self.host_pipeline = 0;
+            self.host_roots = [0; 2];
+            self.host_heaps = [0; 2];
         }
     }
 

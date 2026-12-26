@@ -498,7 +498,7 @@ namespace KestrelLauncher
         {
             // A preset never owns the physical output, tick rate or game location.
             switch (key.ToLowerInvariant()) {
-                case "game_dir": case "setup_done": case "after_launch": case "hor_plus":
+                case "game_dir": case "setup_done": case "after_launch": case "discord": case "car_logos": case "hor_plus":
                 case "resolution": case "ui_f10_resolution": case "tick_hz": case "vise_tick_hz":
                 case "frame_rate": return true;
                 default: return false;
@@ -513,7 +513,7 @@ namespace KestrelLauncher
             new[] { "allow_rt", "1" }, new[] { "reflection_opaque", "full" }, new[] { "reflection_glass", "full" }, new[] { "reflection_water", "half" },
             new[] { "display_mode", "borderless" }, new[] { "fps", "off" },
             new[] { "hdr", "0" }, new[] { "hdr_paper_white", "150" },
-            new[] { "hdr_peak", "auto" }, new[] { "upscaler", "fsr41" },
+            new[] { "hdr_peak", "auto" }, new[] { "renodx", "0" }, new[] { "upscaler", "fsr41" },
             new[] { "upscaler_mode", "native" }, new[] { "sharpening", "1" },
             new[] { "neural_rendering", "off" },
             new[] { "frame_generator", "xess" }, new[] { "frame_generation", "2x" },

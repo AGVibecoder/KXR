@@ -274,6 +274,7 @@ pub fn run(
     crate::hooks::rain_height_range(&hash, image.base());
     crate::hooks::rain_from_weather(&hash, image.base());
     crate::hooks::heat_haze(&hash, image.base());
+    crate::hooks::car_tables(&hash, image.base(), title_dir, &cfg.cache_subdir("cars")?);
     // (lab) Hair in the sun's tiled shadows (`LARP_HAIR_TILE_SHADOWS=1`), before the title runs.
     crate::hair::install(image.base(), image.info().size_of_image as usize);
     // The mouse on the world map (build 1.0.2.1 only), before the title runs.

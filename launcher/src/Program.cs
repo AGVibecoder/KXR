@@ -626,7 +626,10 @@ namespace KestrelLauncher
             bool shown = false;
             try { game.Refresh(); shown = game.MainWindowHandle != IntPtr.Zero; } catch (InvalidOperationException) { }
             // Some starts take long to show a window; past 90 s the game is up as far as we can tell.
-            if (!shown && (DateTime.UtcNow - _started).TotalSeconds < 90) { Send("progress", ProgressLine()); return; }
+            string progress = shown ? "" : ProgressLine();
+            // The car badges are made once, before the game starts, which can take minutes on a slow drive.
+            bool badges = progress.Contains("car badges") && !progress.Contains("100%");
+            if (!shown && (DateTime.UtcNow - _started).TotalSeconds < (badges ? 1200 : 90)) { Send("progress", progress); return; }
             _windowSeen = true;
             Send("launch", Phase("running", null, null));
             string after = _st.Get("after_launch");

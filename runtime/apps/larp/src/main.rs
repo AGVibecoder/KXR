@@ -19,6 +19,7 @@ mod shadows;
 mod reflections;
 mod phone_exposure;
 mod console_preset;
+mod discord;
 mod dpi;
 mod mips;
 mod mods;
@@ -257,6 +258,7 @@ fn main() -> Result<()> {
             // environment and the command line leave them.
             let (stream_budget, card_budget) = run::menu_choices(&exe, stream_budget, card_budget);
             if let Some(host) = host {
+                discord::start();
                 advisor::check();
                 mods::load_all(host);
             }

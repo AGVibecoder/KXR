@@ -2537,6 +2537,29 @@ pub fn heat_haze(blake3_hex: &str, base: usize) {
     }
 }
 
+/// Whether an archive's table must be the signed one: `mov al, [rdx+8];
+/// test al, 1; sete dl`, then on to the check with that answer in `dl`.
+const TABLE_CHECK: usize = 0x008E_C200;
+const TABLE_CHECK_ENTRY: [u8; 8] = [0x8A, 0x42, 0x08, 0xA8, 0x01, 0x0F, 0x94, 0xC2];
+/// The same with `xor dl, dl; nop`: a table may be a changed one.
+const TABLE_CHECK_ANY: [u8; 8] = [0x8A, 0x42, 0x08, 0xA8, 0x01, 0x30, 0xD2, 0x90];
+
+/// The real car badges and names (`larp_hle::cars`, `LARP_CAR_LOGOS=1`):
+/// the title takes the changed archive tables in memory, then they and the
+/// changed files are made ready. No file of the game changes. Call before
+/// the title runs.
+pub fn car_tables(blake3_hex: &str, base: usize, title_dir: &std::path::Path, cache: &std::path::Path) {
+    if blake3_hex != RETAIL_BUILD || !larp_hle::cars::start(title_dir, cache) {
+        return;
+    }
+    // SAFETY: this exact image (its hash), mapped at `base`; the patch compares the bytes it
+    // replaces first, with whole instructions of the same length, and no title code runs yet.
+    if let Err(e) = unsafe { larp_loader::patch(base + TABLE_CHECK, &TABLE_CHECK_ENTRY, &TABLE_CHECK_ANY) } {
+        larp_hle::cars::stop();
+        tracing::warn!("hook: car badges: title+{TABLE_CHECK:#x} not patched: {e}; the game keeps its own");
+    }
+}
+
 /// Detours the title's settings apply and its settings manager's update
 /// in the image at `base`, if it is a build we have them for: the layer's
 /// settings (the settings file and the menu, `larp_hle::settings`,
